@@ -1,0 +1,71 @@
+{
+  "name": "@appulsauce/page-replay",
+  "version": "0.1.0",
+  "description": "Debugging toolkit for web pages: a performance HUD overlay, a recorder for real user input, and a Playwright replayer that plays it back through the browser's real input path.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./format": {
+      "types": "./dist/format.d.ts",
+      "default": "./dist/format.js"
+    },
+    "./recorder": {
+      "types": "./dist/recorder/index.d.ts",
+      "default": "./dist/recorder/index.js"
+    },
+    "./perf-hud": {
+      "types": "./dist/perf-hud/index.d.ts",
+      "default": "./dist/perf-hud/index.js"
+    },
+    "./perf-hud.css": "./src/perf-hud/perf-hud.css",
+    "./package.json": "./package.json"
+  },
+  "bin": {
+    "page-replay": "./dist/cli.js",
+    "replay": "./dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "src/perf-hud/perf-hud.css",
+    "!dist/**/*.test.*"
+  ],
+  "sideEffects": false,
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint . --max-warnings=0",
+    "lint:fix": "eslint . --fix",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "prepare": "husky"
+  },
+  "keywords": [
+    "playwright",
+    "replay",
+    "recorder",
+    "input",
+    "performance",
+    "hud"
+  ],
+  "dependencies": {
+    "playwright": "^1.65.2"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^26.6.11",
+    "esbuild": "^0.28.2",
+    "eslint": "^10.16.0",
+    "eslint-plugin-security": "^4.2.1",
+    "eslint-plugin-sonarjs": "^4.2.3",
+    "eslint-plugin-unicorn": "^80.0.0",
+    "globals": "^17.15.0",
+    "husky": "^9.1.7",
+    "typescript": "^7.0.2",
+    "typescript-eslint": "^8.74.0",
+    "vitest": "^5.1.2"
+  }
+}
