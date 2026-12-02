@@ -55,8 +55,7 @@ async function readBody(req: IncomingMessage, maxBytes: number): Promise<string>
 /** Whether the request's Origin (when it has one) is the host's own or an allowed one. */
 function isOriginAllowed(req: IncomingMessage, allowed: readonly string[]): boolean {
   const origin = req.headers.origin;
-  if (origin === undefined) return true;
-  if (allowed.includes(origin)) return true;
+  if (origin === undefined || allowed.includes(origin)) return true;
   try {
     return new URL(origin).host === req.headers.host;
   } catch {
@@ -67,7 +66,7 @@ function isOriginAllowed(req: IncomingMessage, allowed: readonly string[]): bool
 function checkRequest(req: IncomingMessage, allowed: readonly string[]): void {
   if (req.method !== "POST") throw new HttpError(405, "POST only");
   if (!isOriginAllowed(req, allowed)) throw new HttpError(403, "cross-origin request refused");
-  const type = (req.headers["content-type"] ?? "").split(";")[0]?.trim().toLowerCase();
+  const type = (req.headers["content-type"] ?? "").split(";", 1)[0]?.trim().toLowerCase();
   if (type !== "application/json") throw new HttpError(415, "Content-Type must be application/json");
 }
 
