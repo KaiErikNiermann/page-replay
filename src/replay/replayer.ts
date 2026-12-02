@@ -8,6 +8,7 @@ import type { Browser, BrowserContext, CDPSession, Page } from "playwright";
 
 import type { InputRecEvent, PointerRecEvent, RecEvent, Recording } from "../format.js";
 import { createPlanner, inputAction, type SkipReason } from "./plan.js";
+import { createClickCounter } from "./clicks.js";
 import { playSchedule, systemClock, type Clock, type Sampler } from "./schedule.js";
 
 export interface ReplayOptions {
@@ -187,6 +188,9 @@ type Counts = Partial<Record<SkipReason | "touch-gesture-in-firefox", number>>;
 class Replayer {
   private readonly planner;
   private readonly at = { x: NaN, y: NaN };
+  /** Each press's place in its click series, which a release repeats (a double click needs it: clicks.ts). */
+  private readonly clicks = createClickCounter();
+  private clickCount = 1;
   readonly skipped: Counts = {};
 
   constructor(
@@ -215,8 +219,10 @@ class Replayer {
       return;
     }
     await this.moveTo(e.x, e.y);
-    if (e.type === "down") await this.page.mouse.down({ button: buttonOf(e.button) });
-    else if (e.type === "up") await this.page.mouse.up({ button: buttonOf(e.button) });
+    if (e.type === "down") {
+      this.clickCount = this.clicks.press(e);
+      await this.page.mouse.down({ button: buttonOf(e.button), clickCount: this.clickCount });
+    } else if (e.type === "up") await this.page.mouse.up({ button: buttonOf(e.button), clickCount: this.clickCount });
   }
 
   private async input(e: InputRecEvent): Promise<void> {
