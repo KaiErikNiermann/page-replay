@@ -44,16 +44,11 @@ const stopRecording = (page: Page): Promise<Recording> =>
   page.evaluate(() => (Reflect.get(globalThis, "recorder") as { stop(): Recording }).stop());
 
 async function recordTyping(page: Page, focus: string, text: string): Promise<Recording> {
-  await page.evaluate(() => {
-    const g = globalThis as unknown as { PageReplayRecorder: { createRecorder(): { start(): void } } };
-    const recorder = g.PageReplayRecorder.createRecorder();
-    Reflect.set(globalThis, "recorder", recorder);
-    recorder.start();
-  });
+  await startRecording(page);
   await page.locator(focus).focus();
   await page.keyboard.type(text);
   await page.keyboard.insertText(text);
-  return await page.evaluate(() => (Reflect.get(globalThis, "recorder") as { stop(): Recording }).stop());
+  return await stopRecording(page);
 }
 
 const textual = (rec: Recording): string =>
@@ -105,17 +100,12 @@ describe("recorder redaction", () => {
 
   it("resumes recording once the focus leaves the password field", async () => {
     const page = await fresh();
-    await page.evaluate(() => {
-      const g = globalThis as unknown as { PageReplayRecorder: { createRecorder(): { start(): void } } };
-      const recorder = g.PageReplayRecorder.createRecorder();
-      Reflect.set(globalThis, "recorder", recorder);
-      recorder.start();
-    });
+    await startRecording(page);
     await page.locator("#pw").focus();
     await page.keyboard.type("secret");
     await page.locator("#plain").focus();
     await page.keyboard.type("ok");
-    const rec = await page.evaluate(() => (Reflect.get(globalThis, "recorder") as { stop(): Recording }).stop());
+    const rec = await stopRecording(page);
     expect(textual(rec)).not.toContain("secret");
     expect(rec.events.filter((e) => e.type === "keydown")).toHaveLength(2);
     await page.close();

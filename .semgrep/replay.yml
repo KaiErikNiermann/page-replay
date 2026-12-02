@@ -1,0 +1,19 @@
+rules:
+  - id: page-replay-no-synthetic-events
+    languages: [typescript]
+    severity: ERROR
+    message: >-
+      A replay plays input through the browser's own input path (Playwright's page.mouse,
+      page.keyboard, page.touchscreen and keyboard.insertText, which go through CDP Input and
+      Juggler). dispatchEvent makes a synthetic event (isTrusted false), which browsers and pages
+      treat differently, so a replay built on it reproduces a different behaviour. Use the input
+      APIs; there is no exception in replay code.
+    paths:
+      include:
+        - src/replay/
+        - src/cli.ts
+    pattern-either:
+      - pattern: $X.dispatchEvent(...)
+      - pattern: $X.dispatchEvent
+    metadata:
+      rcp-origin: page-replay design rule (notes TASK-44, 2026-12-02)

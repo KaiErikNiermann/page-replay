@@ -1,0 +1,9 @@
+{
+  "threshold": 0,
+  "reporters": ["console"],
+  "path": ["src", "test"],
+  "ignore": ["**/fixture/**", "**/*.d.ts"],
+  "format": ["typescript"],
+  "minLines": 6,
+  "minTokens": 60
+}

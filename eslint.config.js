@@ -6,7 +6,8 @@ import security from "eslint-plugin-security";
 import globals from "globals";
 
 export default tseslint.config(
-  { ignores: ["dist/", "node_modules/", "coverage/", ".scratch/", ".claude/"] },
+  // .semgrep/ holds a semgrep rule's planted cases, which break the rules on purpose.
+  { ignores: ["dist/", "node_modules/", "coverage/", ".scratch/", ".claude/", ".semgrep/"] },
   eslint.configs.recommended,
   ...tseslint.configs.strictTypeChecked,
   sonarjs.configs.recommended,

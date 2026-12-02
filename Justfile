@@ -46,7 +46,16 @@ test-watch:
 replay recording *args: build
     node dist/cli.js {{ recording }} {{ args }}
 
+# The project's own semgrep rules (.semgrep/: replay code never fires synthetic events), with their planted cases
+semgrep:
+    semgrep --metrics=off --quiet --error --config .semgrep/replay.yml src
+    semgrep --metrics=off --quiet --test --config .semgrep/replay.yml .semgrep/replay.ts
+
+# Copy-paste duplication in src/ and test/ (threshold 0)
+dup:
+    pnpm exec jscpd --config .jscpd.json --silent
+
 # --- Combined ---
 
-# Everything the pre-push hook runs: lint, types, tests, build
-check: lint typecheck test build
+# Everything the pre-push hook runs: lint, types, semgrep, duplication, tests, build
+check: lint typecheck semgrep dup test build
