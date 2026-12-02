@@ -17,3 +17,45 @@ rules:
       - pattern: $X.dispatchEvent
     metadata:
       rcp-origin: page-replay design rule (notes TASK-44, 2026-12-02)
+
+  - id: page-replay-composed-event-target
+    languages: [typescript]
+    severity: ERROR
+    message: >-
+      For an event from inside a shadow root, event.target is the shadow host, not the element the
+      event happened on (a password field in a component). Resolve it with
+      `e.composedPath()[0] ?? e.target`, as the privacy checks do (8f50ca0): reading e.target alone
+      let typing in a shadow-DOM password field into recordings.
+    paths:
+      include: [src/recorder/]
+    patterns:
+      - pattern-inside: |
+          ($E: $T) => { ... }
+      - metavariable-regex:
+          metavariable: $T
+          regex: ^(Keyboard|Input|Pointer|Composition|Focus|Mouse|Wheel)Event$
+      - pattern: $E.target
+      - pattern-not-inside: $E.composedPath()[0] ?? $E.target
+      - pattern-not-inside: $PATH[0] ?? $E.target
+    metadata:
+      rcp-origin: page-replay 8f50ca0 (redaction bypass through shadow-root retargeting)
+
+  - id: page-replay-press-without-click-count
+    languages: [typescript]
+    severity: ERROR
+    message: >-
+      A press sent through the browser's input must say its place in its click series
+      (clickCount): the browser does not count presses itself, so presses sent without it never
+      make a dblclick, and a page that opens something on a double click opens nothing (c98f973).
+    paths:
+      include: [src/replay/]
+    pattern-either:
+      - pattern: $P.mouse.down()
+      - pattern: $P.mouse.up()
+      - patterns:
+          - pattern-either:
+              - pattern: "$P.mouse.down({...})"
+              - pattern: "$P.mouse.up({...})"
+          - pattern-not: "$P.mouse.$F({..., clickCount: $C, ...})"
+    metadata:
+      rcp-origin: page-replay c98f973 (a double click did not replay)
