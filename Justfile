@@ -1,0 +1,52 @@
+set shell := ["bash", "-eu", "-o", "pipefail", "-c"]
+
+# List recipes
+default:
+    @just --list
+
+# --- Development setup ---
+
+# Install dependencies (frozen lockfile)
+install:
+    pnpm install --frozen-lockfile
+
+# Download the Chromium and Firefox builds Playwright drives (needed once per Playwright version)
+browsers:
+    pnpm exec playwright install chromium firefox
+
+# --- Library ---
+
+# Compile src/ to dist/ with tsc
+build:
+    pnpm build
+
+# Type-check the sources and the tests
+typecheck:
+    pnpm typecheck
+
+# Lint with ESLint (typescript-eslint strict, sonarjs, unicorn, security)
+lint:
+    pnpm lint
+
+# Fix what ESLint can fix
+fmt:
+    pnpm lint:fix
+
+# Run the unit and end-to-end tests (headless Chromium and Firefox)
+test *args:
+    pnpm exec vitest run {{ args }}
+
+# Re-run the tests on change
+test-watch:
+    pnpm test:watch
+
+# --- Replay ---
+
+# Play a recording into a page: just replay REC.json --url http://127.0.0.1:5173 [--browser firefox]
+replay recording *args: build
+    node dist/cli.js {{ recording }} {{ args }}
+
+# --- Combined ---
+
+# Everything the pre-push hook runs: lint, types, tests, build
+check: lint typecheck test build

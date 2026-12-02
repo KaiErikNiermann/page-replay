@@ -1,0 +1,4 @@
+#!/usr/bin/env sh
+# Gate every push on lint, types, tests and a clean build.
+set -e
+just check
