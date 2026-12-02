@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 // replay RECORDING.json --url BASE [--browser chromium|firefox] [--speed X] [--headed]
-//                       [--screenshot FILE]
+//                       [--screenshot FILE] [--snapshot-at MS,MS,... --snapshots DIR]
 //
-// Plays a recording (written by the recorder) into a fresh browser page at BASE, through
-// Playwright's real input path, and prints what was played as JSON.
+// Plays a recording (written by the recorder, bare or inside a copied replay ticket) into a fresh
+// browser page at BASE, through Playwright's real input path, and prints what was played as JSON.
+// With --snapshot-at, a screenshot and the page's HTML are written to DIR at each recording time.
 
 /* eslint-disable security/detect-non-literal-fs-filename -- the recording path is the command-line argument */
 import { readFile } from "node:fs/promises";
@@ -13,9 +14,16 @@ import { chromium, firefox } from "playwright";
 
 import { parseRecording } from "./format.js";
 import { openRecording, replay } from "./replay/replayer.js";
+import { snapshotsAt } from "./replay/snapshots.js";
 
 const USAGE =
-  "usage: replay RECORDING.json --url BASE [--browser chromium|firefox] [--speed X] [--headed] [--screenshot FILE]";
+  "usage: replay RECORDING.json --url BASE [--browser chromium|firefox] [--speed X] [--headed] [--screenshot FILE] [--snapshot-at MS,MS --snapshots DIR]";
+
+/** The recording in a file: a bare one, or the one inside a replay ticket ({ kind: "page-replay", recording }). */
+const recordingIn = (json: unknown): unknown =>
+  typeof json === "object" && json !== null && (json as { kind?: unknown }).kind === "page-replay"
+    ? (json as { recording?: unknown }).recording
+    : json;
 
 async function main(): Promise<void> {
   const { values, positionals } = parseArgs({
@@ -26,6 +34,8 @@ async function main(): Promise<void> {
       speed: { type: "string", default: "1" },
       headed: { type: "boolean", default: false },
       screenshot: { type: "string" },
+      "snapshot-at": { type: "string" },
+      snapshots: { type: "string" },
       help: { type: "boolean", short: "h", default: false },
     },
   });
@@ -38,7 +48,13 @@ async function main(): Promise<void> {
   if (values.browser !== "chromium" && values.browser !== "firefox")
     throw new Error(`--browser must be chromium or firefox, got ${values.browser}`);
   const speed = Number(values.speed);
-  const rec = parseRecording(JSON.parse(await readFile(file, "utf8")) as unknown);
+  const json = JSON.parse(await readFile(file, "utf8")) as unknown;
+  const rec = parseRecording(recordingIn(json));
+  const times = values["snapshot-at"]?.split(",").map(Number) ?? [];
+  const badTime = times.some((t) => !Number.isFinite(t) || t < 0);
+  if (badTime) throw new Error(`--snapshot-at takes recording times in ms, got ${values["snapshot-at"] ?? ""}`);
+  if (times.length > 0 && values.snapshots === undefined) throw new Error("--snapshot-at needs --snapshots DIR");
+  const snaps = times.length > 0 && values.snapshots !== undefined ? snapshotsAt(times, values.snapshots) : null;
   const browser = await (values.browser === "chromium" ? chromium : firefox).launch({
     headless: !values.headed,
   });
@@ -47,9 +63,9 @@ async function main(): Promise<void> {
     page.on("pageerror", (error) => {
       process.stderr.write(`page error: ${error.message}\n`);
     });
-    const result = await replay(page, rec, { speed });
+    const result = await replay(page, rec, snaps === null ? { speed } : { speed, sample: snaps.sample });
     if (values.screenshot !== undefined) await page.screenshot({ path: values.screenshot });
-    process.stdout.write(`${JSON.stringify(result, undefined, 2)}\n`);
+    process.stdout.write(`${JSON.stringify(snaps === null ? result : { ...result, snapshots: snaps.taken }, undefined, 2)}\n`);
   } finally {
     await browser.close();
   }
