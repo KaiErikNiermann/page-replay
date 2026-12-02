@@ -27,6 +27,7 @@ export interface ReplayOptions {
 
 export interface ReplayResult {
   readonly events: number;
+  /** Events played into the page. */
   readonly applied: number;
   /** Pointer moves, scrolls and resizes the next one had already overtaken. */
   readonly dropped: number;
@@ -192,6 +193,7 @@ class Replayer {
     private readonly page: Page,
     private readonly touch: TouchPlayer,
     scrollAfterInputMs: number,
+    private readonly wheelScale: number,
   ) {
     this.planner = createPlanner(scrollAfterInputMs);
   }
@@ -240,7 +242,7 @@ class Replayer {
       }
       case "wheel": {
         await this.moveTo(e.x, e.y);
-        await this.page.mouse.wheel(e.dx, e.dy);
+        await this.page.mouse.wheel(e.dx * this.wheelScale, e.dy * this.wheelScale);
         break;
       }
       case "scroll": {
@@ -291,10 +293,16 @@ export async function replay(
     needsCdp && page.context().browser()?.browserType().name() === "chromium"
       ? await page.context().newCDPSession(page)
       : undefined;
+  // Measured at DPR 2 (test/e2e.test.ts): Chromium reports a wheel the page receives as the
+  // delta Playwright sent divided by the device pixel ratio (300 sent, deltaY 150, scrolled
+  // 300 px); Firefox reports it unchanged. Sending delta x DPR makes Chromium's page see the
+  // recorded delta again.
+  const isChromium = page.context().browser()?.browserType().name() === "chromium";
   const player = new Replayer(
     page,
     new TouchPlayer(page, cdp),
     options.scrollAfterInputMs ?? SCROLL_AFTER_INPUT_MS,
+    isChromium ? rec.viewport.dpr : 1,
   );
   const sample = options.sample;
   const sampler: Sampler | undefined = sample && {
@@ -309,5 +317,7 @@ export async function replay(
     ...(options.tailMs !== undefined && { tailMs: options.tailMs }),
   });
   await cdp?.detach();
-  return { events: rec.events.length, ...stats, skipped: player.skipped };
+  const skippedTotal = Object.values(player.skipped).reduce((a, b) => a + b, 0);
+  // The schedule counts an event as applied once the replayer has looked at it.
+  return { events: rec.events.length, ...stats, applied: stats.applied - skippedTotal, skipped: player.skipped };
 }
