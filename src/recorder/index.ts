@@ -11,8 +11,10 @@
 //
 // Nothing here touches the page until `start()`: importing the module only defines functions,
 // so a host bundles it (esbuild, iife) without side effects. Nothing typed into a password field
-// (type=password, or an autocomplete hint naming a password; also inside shadow roots) is
-// recorded: key, text and composition events are dropped while one has the focus.
+// is recorded: type=password, an autocomplete, name or id that says password or passwd, also
+// inside open shadow roots and after a show-password toggle has changed the type. Key, text and
+// composition events are dropped while one has the focus, and recorded without their values
+// while the focus is in a custom element whose shadow root is closed.
 
 import {
   RECORDING_VERSION,
@@ -31,6 +33,12 @@ export interface RecorderOptions {
   readonly storagePrefixes?: readonly string[];
   /** A label for a pointer event's target, stored as its `note` (a card id, a widget name). */
   readonly annotate?: (target: Element) => string | undefined;
+  /**
+   * While the focus is on an element whose shadow root cannot be read (a custom element with a
+   * closed root, which may hold a password field), key, text and composition events are
+   * recorded without their values: that a key was pressed, not which. Default true.
+   */
+  readonly redactOpaqueFocus?: boolean;
 }
 
 export interface Recorder {
@@ -47,8 +55,19 @@ export interface SaveOptions {
   readonly filenamePrefix?: string;
 }
 
-/** Password fields, by type or by what the autofill hint says they hold. Always redacted. */
-const SECRET_SELECTOR = 'input[type="password" i], input[autocomplete*="password" i]';
+/**
+ * Password fields, by type, by what the autofill hint says they hold, or by a name or id that
+ * says so. Always redacted, and remembered once seen (a show-password toggle changes the type).
+ */
+const SECRET_SELECTOR = [
+  'input[type="password" i]',
+  'input[autocomplete*="password" i]',
+  'input[name*="password" i]',
+  'input[id*="password" i]',
+  'input[name*="passwd" i]',
+  'input[id*="passwd" i]',
+].join(", ");
+
 const WHEEL_LINE_PX = 16;
 const IME_KEY_CODE = 229;
 /** Keys whose key press produces text or an edit, for telling key-driven input from IME input. */
@@ -61,14 +80,12 @@ function wheelUnit(mode: number): number {
   return 1;
 }
 
-/** The focused element, looking into shadow roots. */
-function deepActiveElement(): Element | null {
-  let el = document.activeElement;
-  while (el?.shadowRoot?.activeElement) el = el.shadowRoot.activeElement;
-  return el;
-}
-
-const isSecretFocused = (): boolean => deepActiveElement()?.matches(SECRET_SELECTOR) ?? false;
+/**
+ * A focused custom element with no readable shadow root: its root is closed (or it has none),
+ * and what has the focus inside cannot be told, so it may be a password field.
+ */
+const isOpaqueHost = (el: Element): boolean =>
+  el.shadowRoot === null && el.localName.includes("-") && !(el as HTMLElement).isContentEditable;
 
 function pickStorage(getStore: () => Storage, prefixes: readonly string[]): Record<string, string> {
   const out: Record<string, string> = {};
@@ -120,6 +137,7 @@ function snapshot(prefixes: readonly string[]): RecordedStorage {
 export function createRecorder(options: RecorderOptions = {}): Recorder {
   const ignoreSelector = options.ignoreSelector ?? "";
   const prefixes = options.storagePrefixes ?? [];
+  const redactOpaque = options.redactOpaqueFocus ?? true;
   let events: RecEvent[] = [];
   let t0 = 0;
   let header: Omit<Recording, "durationMs" | "events"> | undefined;
@@ -128,19 +146,51 @@ export function createRecorder(options: RecorderOptions = {}): Recorder {
   let drivingKey: string | undefined;
 
   const now = (): number => Math.round((performance.now() - t0) * 10) / 10;
+  type Verdict = "keep" | "drop" | "redact";
+  /** Every element seen as a password field, which stays one when its type changes. */
+  const secrets = new WeakSet<Element>();
+  const isSecret = (el: Element): boolean => {
+    if (secrets.has(el)) return true;
+    if (!el.matches(SECRET_SELECTOR)) return false;
+    secrets.add(el);
+    return true;
+  };
+  const typeWatcher = new MutationObserver((records) => {
+    for (const r of records) {
+      if (r.oldValue?.toLowerCase() === "password" && r.target instanceof Element) secrets.add(r.target);
+    }
+  });
+  const watch = (root: Document | ShadowRoot): void => {
+    typeWatcher.observe(root, { attributes: true, attributeFilter: ["type"], attributeOldValue: true, subtree: true });
+    for (const el of root.querySelectorAll(SECRET_SELECTOR)) secrets.add(el);
+    for (const el of root.querySelectorAll("*")) if (el.shadowRoot) watch(el.shadowRoot);
+  };
+  /** The focused element, looking into the shadow roots that can be read. */
+  const deepActiveElement = (): Element | null => {
+    let el = document.activeElement;
+    while (el?.shadowRoot?.activeElement) el = el.shadowRoot.activeElement;
+    return el;
+  };
+
   /**
-   * Whether an event is left out of the recording. The real target is the first of the
-   * composed path: for an event from inside a shadow root `event.target` is only the host.
-   * Key, text and composition events are also dropped while a secret field has the focus.
+   * What to do with an event. The real target is the first of the composed path: for an event
+   * from inside a shadow root `event.target` is only the host. Key, text and composition events
+   * are dropped while a secret field has the focus, and redacted while the focus is somewhere
+   * that cannot be inspected.
    */
-  const isIgnored = (e: Event, isTextual = false): boolean => {
+  const classify = (e: Event, isTextual = false): Verdict => {
     const path = e.composedPath();
     const el = targetElement(path[0] ?? e.target);
-    if (el === null) return false;
-    if (options.ignore !== undefined && path.includes(options.ignore)) return true;
-    if (el.matches(SECRET_SELECTOR) || (ignoreSelector !== "" && el.closest(ignoreSelector) !== null)) return true;
-    return isTextual && isSecretFocused();
+    if (el === null) return "keep";
+    if (options.ignore !== undefined && path.includes(options.ignore)) return "drop";
+    if (isSecret(el) || (ignoreSelector !== "" && el.closest(ignoreSelector) !== null)) return "drop";
+    if (!isTextual) return "keep";
+    const focus = deepActiveElement();
+    if (focus === null) return "keep";
+    if (isSecret(focus)) return "drop";
+    return redactOpaque && isOpaqueHost(focus) ? "redact" : "keep";
   };
+  const isIgnored = (e: Event): boolean => classify(e) === "drop";
   const push = (event: RecEvent): void => {
     events.push(event);
   };
@@ -201,7 +251,12 @@ export function createRecorder(options: RecorderOptions = {}): Recorder {
   };
 
   const onKey = (type: "keydown" | "keyup") => (e: KeyboardEvent) => {
-    if (isIgnored(e, true)) return;
+    const verdict = classify(e, true);
+    if (verdict === "drop") return;
+    if (verdict === "redact") {
+      push({ t: now(), type, key: "Unidentified", code: "", keyCode: 0, repeat: false, isComposing: false });
+      return;
+    }
     const drives =
       !e.isComposing &&
       // keyCode is deprecated, but 229 is the only mark of a key an IME consumed.
@@ -225,7 +280,14 @@ export function createRecorder(options: RecorderOptions = {}): Recorder {
   };
 
   const onInput = (type: "beforeinput" | "input") => (e: Event) => {
-    if (!(e instanceof InputEvent) || isIgnored(e, true)) return;
+    if (!(e instanceof InputEvent)) return;
+    const verdict = classify(e, true);
+    if (verdict === "drop") return;
+    if (verdict === "redact") {
+      const isComposing = e.isComposing;
+      push({ t: now(), type, inputType: e.inputType, data: null, isComposing, viaKey: false, target: "" });
+      return;
+    }
     const el = targetElement(e.composedPath()[0] ?? e.target);
     push({
       t: now(),
@@ -239,11 +301,27 @@ export function createRecorder(options: RecorderOptions = {}): Recorder {
   };
 
   const onComposition = (type: "compositionstart" | "compositionupdate" | "compositionend") => (e: Event) => {
-    if (e instanceof CompositionEvent && !isIgnored(e, true)) push({ t: now(), type, data: e.data });
+    if (!(e instanceof CompositionEvent)) return;
+    const verdict = classify(e, true);
+    if (verdict !== "drop") push({ t: now(), type, data: verdict === "redact" ? "" : e.data });
   };
 
   function listen(signal: AbortSignal): void {
     const opts = { capture: true, passive: true, signal };
+    watch(document);
+    signal.addEventListener("abort", () => {
+      typeWatcher.disconnect();
+    });
+    // First sight of a field in a shadow root: watch its root for type changes too.
+    addEventListener(
+      "focusin",
+      (e) => {
+        const el = targetElement(e.composedPath()[0] ?? e.target);
+        const root = el?.getRootNode();
+        if (el && isSecret(el) && root instanceof ShadowRoot) watch(root);
+      },
+      opts,
+    );
     for (const type of ["move", "down", "up", "cancel"] as const)
       addEventListener(`pointer${type}`, onPointer(type), opts);
     addEventListener("wheel", onWheel, opts);
@@ -287,7 +365,9 @@ export function createRecorder(options: RecorderOptions = {}): Recorder {
       const h = header;
       header = undefined;
       if (!h) throw new Error("recorder: stop without start");
-      return { ...h, durationMs: now(), events };
+      // Some engines report no touch points even when touch input arrives (Firefox under test).
+      const hasTouch = h.hasTouch || events.some((e) => "pointerType" in e && e.pointerType === "touch");
+      return { ...h, hasTouch, durationMs: now(), events };
     },
   };
 }
