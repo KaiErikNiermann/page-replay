@@ -49,7 +49,7 @@ describe("recordingsHandler", () => {
       Array.from({ length: 5 }, async () => ((await (await post(json)).json()) as { path: string }).path),
     );
     expect(new Set(paths).size).toBe(5);
-    expect((await readdir(dir)).length).toBe(before + 5);
+    expect(await readdir(dir)).toHaveLength(before + 5);
   });
 
   it("refuses a cross-site Origin and writes nothing", async () => {

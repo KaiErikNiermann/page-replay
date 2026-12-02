@@ -42,7 +42,15 @@ describe("planner", () => {
   });
 
   it("never plays the post-hoc input event", () => {
-    const e: RecEvent = { ...(beforeinput(1) as Extract<RecEvent, { type: "beforeinput" }>), type: "input" };
+    const e: RecEvent = {
+      t: 1,
+      type: "input",
+      inputType: "insertText",
+      data: "x",
+      isComposing: false,
+      viaKey: false,
+      target: "#e",
+    };
     expect(reason(createPlanner(600).decide(e))).toBe("input-observation");
   });
 

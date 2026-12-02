@@ -35,6 +35,21 @@ export default tseslint.config(
     },
   },
   {
+    // Tests drive real browsers and servers through shared fixtures set up in hooks.
+    files: ["test/**/*.ts"],
+    rules: {
+      "unicorn/no-await-expression-member": "off",
+      "unicorn/max-nested-calls": "off",
+      "unicorn/no-top-level-assignment-in-function": "off",
+      "unicorn/no-unnecessary-parameters": "off",
+      // A test server on the loopback interface, and the pacing of real input.
+      "sonarjs/no-clear-text-protocols": "off",
+      "sonarjs/no-fixed-wait-in-tests": "off",
+      "security/detect-non-literal-fs-filename": "off",
+      "sonarjs/code-eval": "off",
+    },
+  },
+  {
     files: ["**/*.js"],
     ...tseslint.configs.disableTypeChecked,
   },

@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>page-replay fixture</title>
+    <style>
+      body { margin: 0; font: 16px sans-serif; }
+      #editor { border: 1px solid #888; min-height: 80px; margin: 8px; padding: 4px; }
+      #scroller { block-size: 120px; overflow: auto; border: 1px solid #888; margin: 8px; }
+      #scroller > div { block-size: 1200px; }
+      #spacer { block-size: 1500px; }
+      button { margin: 8px; }
+    </style>
+  </head>
+  <body>
+    <div id="editor" contenteditable="true"></div>
+    <button id="btn" type="button">Click me</button>
+    <output id="count">0</output>
+    <div id="scroller"><div>scroll me</div></div>
+    <div id="spacer"></div>
+    <script src="/recorder.js"></script>
+    <script>
+      const trusted = { yes: 0, no: 0 };
+      let count = 0;
+      const tally = (e) => { trusted[e.isTrusted ? "yes" : "no"] += 1; };
+      for (const type of ["pointerdown", "click", "keydown", "beforeinput", "wheel"]) {
+        addEventListener(type, tally, true);
+      }
+      document.getElementById("btn").addEventListener("click", () => {
+        count += 1;
+        document.getElementById("count").textContent = String(count);
+      });
+      window.fixtureState = () => ({
+        text: document.getElementById("editor").innerText,
+        count,
+        scrollerTop: document.getElementById("scroller").scrollTop,
+        windowY: scrollY,
+        theme: localStorage.getItem("app:theme"),
+        other: localStorage.getItem("other:key"),
+        dpr: devicePixelRatio,
+        innerWidth,
+        trusted: { ...trusted },
+      });
+    </script>
+  </body>
+</html>

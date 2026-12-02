@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { RECORDING_VERSION, isPointerEvent, parseRecording } from "../src/format.js";
 import { pointer, recordingOf } from "./helpers.js";
 
-const roundTrip = (value: unknown): unknown => JSON.parse(JSON.stringify(value));
+const roundTrip = (value: unknown): unknown => structuredClone(value);
 
 describe("parseRecording", () => {
   it("accepts every event type the recorder writes", () => {
@@ -51,8 +51,8 @@ describe("parseRecording", () => {
   });
 
   it("rejects a missing storage section", () => {
-    const { storage: _storage, ...rest } = recordingOf([]);
-    expect(() => parseRecording(rest)).toThrow(/storage/);
+    const rec = Object.fromEntries(Object.entries(recordingOf([])).filter(([k]) => k !== "storage"));
+    expect(() => parseRecording(rec)).toThrow(/storage/);
   });
 
   it("rejects what is not an object", () => {
