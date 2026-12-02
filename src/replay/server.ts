@@ -75,6 +75,15 @@ const freshName = (): string =>
   `rec-${new Date().toISOString().replaceAll(/[:.]/g, "-")}-${randomBytes(SUFFIX_BYTES).toString("hex")}.json`;
 
 /** `POST` a recording: it is validated and saved as a new `rec-<time>-<random>.json`; answers `{ path }`. */
+/** The body as a recording, or a 400 saying what is wrong with it (field names only, nothing local). */
+function checkRecording(body: string): void {
+  try {
+    parseRecording(JSON.parse(body) as unknown);
+  } catch (error) {
+    throw new HttpError(400, `not a recording: ${error instanceof Error ? error.message : String(error)}`);
+  }
+}
+
 export function recordingsHandler(
   options: RecordingsHandlerOptions,
 ): (req: IncomingMessage, res: ServerResponse) => Promise<void> {
@@ -84,7 +93,7 @@ export function recordingsHandler(
     try {
       checkRequest(req, allowed);
       const body = await readBody(req, maxBytes);
-      parseRecording(JSON.parse(body) as unknown);
+      checkRecording(body);
       await mkdir(options.dir, { recursive: true });
       const file = path.join(options.dir, freshName());
       // "wx" fails if the file exists: a recording never replaces anything.
@@ -92,8 +101,16 @@ export function recordingsHandler(
       res.setHeader("content-type", "application/json");
       res.end(JSON.stringify({ path: path.relative(options.relativeTo ?? options.dir, file) }));
     } catch (error) {
-      res.statusCode = error instanceof HttpError ? error.status : 400;
-      res.end(String(error instanceof Error ? error.message : error));
+      if (error instanceof HttpError) {
+        res.statusCode = error.status;
+        res.end(error.message);
+        return;
+      }
+      // Anything else is the server's own failure (a directory it cannot create or write): its message
+      // names local paths, which stay in the server's log rather than going to the client.
+      console.error("page-replay: a recording could not be saved:", error);
+      res.statusCode = 500;
+      res.end("the recording could not be saved");
     }
   };
 }

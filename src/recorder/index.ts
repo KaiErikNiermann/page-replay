@@ -376,14 +376,19 @@ export function createRecorder(options: RecorderOptions = {}): Recorder {
  * Saves a recording: POSTed to `options.endpoint` when that takes it, else downloaded as a file.
  * Resolves to where it went.
  */
+/** How long a save to a recordings endpoint may take before it falls back to a download, ms. */
+const SAVE_TIMEOUT_MS = 10_000;
+
 export async function saveRecording(rec: Recording, options: SaveOptions = {}): Promise<string> {
   const body = JSON.stringify(rec);
   if (options.endpoint !== undefined) {
     try {
+      // Bounded: a server that never answers would otherwise hold the save, and its download fallback, forever.
       const res = await fetch(options.endpoint, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body,
+        signal: AbortSignal.timeout(SAVE_TIMEOUT_MS),
       });
       if (res.ok) {
         const answer = (await res.json()) as { path?: unknown };

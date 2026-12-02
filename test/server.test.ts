@@ -1,4 +1,4 @@
-import { mkdtemp, readdir, readFile, mkdir } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, mkdir, writeFile } from "node:fs/promises";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import path from "node:path";
@@ -80,8 +80,29 @@ describe("recordingsHandler", () => {
     expect((await post(json, big)).status).toBe(413);
   });
 
-  it("refuses what is not a recording", async () => {
-    expect((await post(json, '{"events":[]}')).status).toBe(400);
+  it("refuses what is not a recording, saying what is wrong with it", async () => {
+    const res = await post(json, '{"events":[]}');
+    expect(res.status).toBe(400);
+    expect(await res.text()).toMatch(/^not a recording: /);
     expect((await post(json, "not json")).status).toBe(400);
+  });
+
+  it("answers a failure of its own with a 500 that names no local path", async () => {
+    // A file where the directory should be: mkdir fails with a message holding the path.
+    const blocked = path.join(dir, "a-file");
+    await writeFile(blocked, "");
+    const handler = recordingsHandler({ dir: path.join(blocked, "recordings") });
+    const other = http.createServer((req, res) => void handler(req, res));
+    await new Promise<void>((resolve) => other.listen(0, "127.0.0.1", resolve));
+    try {
+      const at = `http://127.0.0.1:${String((other.address() as AddressInfo).port)}`;
+      const res = await fetch(`${at}/rec`, { method: "POST", headers: json, body });
+      expect(res.status).toBe(500);
+      const text = await res.text();
+      expect(text).not.toContain(SCRATCH);
+      expect(text).not.toContain("ENOTDIR");
+    } finally {
+      other.close();
+    }
   });
 });
