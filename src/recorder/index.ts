@@ -10,8 +10,9 @@
 //   await saveRecording(recorder.stop());
 //
 // Nothing here touches the page until `start()`: importing the module only defines functions,
-// so a host bundles it (esbuild, iife) without side effects. Text typed into a password field
-// is never recorded.
+// so a host bundles it (esbuild, iife) without side effects. Nothing typed into a password field
+// (type=password, or an autocomplete hint naming a password; also inside shadow roots) is
+// recorded: key, text and composition events are dropped while one has the focus.
 
 import {
   RECORDING_VERSION,
@@ -24,7 +25,7 @@ import {
 export interface RecorderOptions {
   /** An element whose own input is not recorded (the recorder's controls). */
   readonly ignore?: Element;
-  /** Input on elements matching this selector is not recorded; default password fields. */
+  /** Input on elements matching this selector is not recorded, besides password fields (always). */
   readonly ignoreSelector?: string;
   /** Storage keys starting with one of these are kept in the recording; default none. */
   readonly storagePrefixes?: readonly string[];
@@ -46,7 +47,8 @@ export interface SaveOptions {
   readonly filenamePrefix?: string;
 }
 
-const DEFAULT_IGNORE_SELECTOR = 'input[type="password"]';
+/** Password fields, by type or by what the autofill hint says they hold. Always redacted. */
+const SECRET_SELECTOR = 'input[type="password" i], input[autocomplete*="password" i]';
 const WHEEL_LINE_PX = 16;
 const IME_KEY_CODE = 229;
 /** Keys whose key press produces text or an edit, for telling key-driven input from IME input. */
@@ -59,9 +61,21 @@ function wheelUnit(mode: number): number {
   return 1;
 }
 
-function pickStorage(store: Storage, prefixes: readonly string[]): Record<string, string> {
+/** The focused element, looking into shadow roots. */
+function deepActiveElement(): Element | null {
+  let el = document.activeElement;
+  while (el?.shadowRoot?.activeElement) el = el.shadowRoot.activeElement;
+  return el;
+}
+
+const isSecretFocused = (): boolean => deepActiveElement()?.matches(SECRET_SELECTOR) ?? false;
+
+function pickStorage(getStore: () => Storage, prefixes: readonly string[]): Record<string, string> {
   const out: Record<string, string> = {};
+  if (prefixes.length === 0) return out;
   try {
+    // The property getter itself throws when storage is blocked (opaque origin, privacy mode).
+    const store = getStore();
     for (const key of Object.keys(store)) {
       const value = store.getItem(key);
       if (value !== null && prefixes.some((p) => key.startsWith(p))) out[key] = value;
@@ -98,12 +112,13 @@ const targetElement = (target: EventTarget | null): Element | null => {
 };
 
 function snapshot(prefixes: readonly string[]): RecordedStorage {
-  return { local: pickStorage(localStorage, prefixes), session: pickStorage(sessionStorage, prefixes) };
+  return { local: pickStorage(() => localStorage, prefixes),
+    session: pickStorage(() => sessionStorage, prefixes), };
 }
 
 /** A recorder; nothing is attached to the page until `start()`. */
 export function createRecorder(options: RecorderOptions = {}): Recorder {
-  const ignoreSelector = options.ignoreSelector ?? DEFAULT_IGNORE_SELECTOR;
+  const ignoreSelector = options.ignoreSelector ?? "";
   const prefixes = options.storagePrefixes ?? [];
   let events: RecEvent[] = [];
   let t0 = 0;
@@ -113,21 +128,26 @@ export function createRecorder(options: RecorderOptions = {}): Recorder {
   let drivingKey: string | undefined;
 
   const now = (): number => Math.round((performance.now() - t0) * 10) / 10;
-  const isIgnored = (target: EventTarget | null): boolean => {
-    const el = targetElement(target);
-    return (
-      el !== null &&
-      ((options.ignore?.contains(el) ?? false) ||
-        (ignoreSelector !== "" && el.closest(ignoreSelector) !== null))
-    );
+  /**
+   * Whether an event is left out of the recording. The real target is the first of the
+   * composed path: for an event from inside a shadow root `event.target` is only the host.
+   * Key, text and composition events are also dropped while a secret field has the focus.
+   */
+  const isIgnored = (e: Event, isTextual = false): boolean => {
+    const path = e.composedPath();
+    const el = targetElement(path[0] ?? e.target);
+    if (el === null) return false;
+    if (options.ignore !== undefined && path.includes(options.ignore)) return true;
+    if (el.matches(SECRET_SELECTOR) || (ignoreSelector !== "" && el.closest(ignoreSelector) !== null)) return true;
+    return isTextual && isSecretFocused();
   };
   const push = (event: RecEvent): void => {
     events.push(event);
   };
 
   const onPointer = (type: PointerPhase) => (e: PointerEvent) => {
-    if (isIgnored(e.target)) return;
-    const el = targetElement(e.target);
+    if (isIgnored(e)) return;
+    const el = targetElement(e.composedPath()[0] ?? e.target);
     const note = el ? options.annotate?.(el) : undefined;
     push({
       t: now(),
@@ -147,14 +167,14 @@ export function createRecorder(options: RecorderOptions = {}): Recorder {
   };
 
   const onWheel = (e: WheelEvent): void => {
-    if (isIgnored(e.target)) return;
+    if (isIgnored(e)) return;
     const k = wheelUnit(e.deltaMode);
     push({ t: now(), type: "wheel", x: e.clientX, y: e.clientY, dx: e.deltaX * k, dy: e.deltaY * k });
   };
 
   const onScroll = (e: Event): void => {
     const el = e.target instanceof Element ? e.target : undefined;
-    if (el && isIgnored(el)) return;
+    if (el && isIgnored(e)) return;
     push(
       el
         ? { t: now(), type: "scroll", target: elementPath(el), x: el.scrollLeft, y: el.scrollTop }
@@ -181,7 +201,7 @@ export function createRecorder(options: RecorderOptions = {}): Recorder {
   };
 
   const onKey = (type: "keydown" | "keyup") => (e: KeyboardEvent) => {
-    if (isIgnored(e.target)) return;
+    if (isIgnored(e, true)) return;
     const drives =
       !e.isComposing &&
       // keyCode is deprecated, but 229 is the only mark of a key an IME consumed.
@@ -205,8 +225,8 @@ export function createRecorder(options: RecorderOptions = {}): Recorder {
   };
 
   const onInput = (type: "beforeinput" | "input") => (e: Event) => {
-    if (!(e instanceof InputEvent) || isIgnored(e.target)) return;
-    const el = targetElement(e.target);
+    if (!(e instanceof InputEvent) || isIgnored(e, true)) return;
+    const el = targetElement(e.composedPath()[0] ?? e.target);
     push({
       t: now(),
       type,
@@ -219,7 +239,7 @@ export function createRecorder(options: RecorderOptions = {}): Recorder {
   };
 
   const onComposition = (type: "compositionstart" | "compositionupdate" | "compositionend") => (e: Event) => {
-    if (e instanceof CompositionEvent && !isIgnored(e.target)) push({ t: now(), type, data: e.data });
+    if (e instanceof CompositionEvent && !isIgnored(e, true)) push({ t: now(), type, data: e.data });
   };
 
   function listen(signal: AbortSignal): void {
