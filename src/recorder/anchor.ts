@@ -12,7 +12,7 @@ export type AnchorFn = (element: Element) => string | null | undefined;
  * `el.getAttribute("data-src")` (the element's own) and `el.closest("[data-src]")?.…` (the
  * closest, which answers the same for every descendant of the element it finds).
  */
-export function anchoredElement(
+function anchoredElement(
   element: Element,
   anchor: AnchorFn,
 ): { readonly name: string; readonly element: Element } | undefined {
