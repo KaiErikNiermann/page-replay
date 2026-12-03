@@ -2,7 +2,11 @@
 // types, one version constant and a validator; no DOM and no Node imports, so a host page can
 // bundle it.
 
-/** Format version of a recording; bump it whenever the shape changes. */
+/**
+ * Format version of a recording; bump it whenever the shape changes incompatibly. Added optional
+ * fields and event types (a press `target`, `error` events) are not incompatible: a recording
+ * without them is still a version 1 recording.
+ */
 export const RECORDING_VERSION = 1;
 
 interface Timed {
@@ -11,6 +15,19 @@ interface Timed {
 }
 
 export type PointerPhase = "move" | "down" | "up" | "cancel";
+
+/**
+ * What a press landed on, as the host's `anchor` option named it: the anchor, where in the
+ * anchored element's box the press was (CSS px from its top left corner) and the box's size then,
+ * so a replay can aim at the same spot after the layout has moved or resized the element.
+ */
+export interface PressTarget {
+  readonly anchor: string;
+  readonly dx: number;
+  readonly dy: number;
+  readonly w: number;
+  readonly h: number;
+}
 
 export interface PointerRecEvent extends Timed {
   readonly type: PointerPhase;
@@ -28,6 +45,8 @@ export interface PointerRecEvent extends Timed {
   readonly height: number;
   /** The host's own annotation of the target, from the recorder's `annotate` option. */
   readonly note?: string;
+  /** The anchored element a press (`down`, `up`) landed on, from the recorder's `anchor` option. */
+  readonly target?: PressTarget;
 }
 
 export interface WheelRecEvent extends Timed {
@@ -89,6 +108,20 @@ export interface CompositionRecEvent extends Timed {
   readonly data: string;
 }
 
+/** Where a page error was seen. */
+export type ErrorSource = "window" | "unhandledrejection" | "console" | "element";
+
+/**
+ * A page error, from the recorder's own watch: an uncaught error (`window`), an unhandled promise
+ * rejection, a `console.error` call, or text of an element the host's `errorSelector` matched
+ * when it was added (`element`). Played back by nothing: a replay reports the errors it sees.
+ */
+export interface ErrorRecEvent extends Timed {
+  readonly type: "error";
+  readonly source: ErrorSource;
+  readonly message: string;
+}
+
 export type RecEvent =
   | PointerRecEvent
   | WheelRecEvent
@@ -97,7 +130,8 @@ export type RecEvent =
   | ViewportRecEvent
   | KeyRecEvent
   | InputRecEvent
-  | CompositionRecEvent;
+  | CompositionRecEvent
+  | ErrorRecEvent;
 
 export type RecEventType = RecEvent["type"];
 
@@ -170,12 +204,18 @@ const EVENT_FIELDS: Readonly<Record<RecEventType, Readonly<Record<string, Kind>>
   compositionstart: { data: "string" },
   compositionupdate: { data: "string" },
   compositionend: { data: "string" },
+  error: { source: "string", message: "string" },
 };
+
+const TARGET_FIELDS = { anchor: "string", dx: "number", dy: "number", w: "number", h: "number" } as const;
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
 
 const isEventType = (v: unknown): v is RecEventType =>
   typeof v === "string" && Object.hasOwn(EVENT_FIELDS, v);
+
+const isPointerType = (type: RecEventType): boolean =>
+  type === "move" || type === "down" || type === "up" || type === "cancel";
 
 function isKind(value: unknown, kind: Kind): boolean {
   return kind === "string|null" ? value === null || typeof value === "string" : typeof value === kind;
@@ -199,6 +239,11 @@ function checkEvent(e: unknown, i: number, previousT: number): number {
   if (typeof t !== "number" || !Number.isFinite(t)) throw new TypeError(`${where}: "t" must be a number`);
   if (t < previousT) throw new Error(`${where}: time goes backwards (${String(t)} < ${String(previousT)})`);
   checkFields(where, e, EVENT_FIELDS[e["type"]]);
+  const target = e["target"];
+  if (target !== undefined && isPointerType(e["type"])) {
+    if (!isRecord(target)) throw new TypeError(`${where}: "target" must be an object`);
+    checkFields(`${where}.target`, target, TARGET_FIELDS);
+  }
   return t;
 }
 
@@ -235,5 +280,7 @@ export function parseRecording(json: unknown): Recording {
 }
 
 /** Whether an event is a pointer event (`move`, `down`, `up` or `cancel`). */
-export const isPointerEvent = (e: RecEvent): e is PointerRecEvent =>
-  e.type === "move" || e.type === "down" || e.type === "up" || e.type === "cancel";
+export const isPointerEvent = (e: RecEvent): e is PointerRecEvent => isPointerType(e.type);
+
+/** Whether an event is a recorded page error. */
+export const isErrorEvent = (e: RecEvent): e is ErrorRecEvent => e.type === "error";

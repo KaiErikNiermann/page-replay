@@ -11,6 +11,7 @@
       #scroller > div { block-size: 1200px; }
       #spacer { block-size: 1500px; }
       button { margin: 8px; }
+      .toast { color: #b00; }
     </style>
   </head>
   <body>
@@ -18,6 +19,13 @@
     <button id="btn" type="button">Click me</button>
     <output id="count">0</output>
     <div id="scroller"><div>scroll me</div></div>
+    <div id="gap"></div>
+    <div id="card" style="margin: 8px; width: 200px; height: 50px; border: 1px solid #888">
+      <button id="anchored" type="button" style="width: 100%; height: 100%; margin: 0">card</button>
+    </div>
+    <div id="dup"></div>
+    <button id="fail" type="button">fail</button>
+    <div id="toasts"></div>
     <div id="spacer"></div>
     <script src="/recorder.js"></script>
     <script>
@@ -31,9 +39,29 @@
         count += 1;
         document.getElementById("count").textContent = String(count);
       });
+      // ?gap=N moves the card down by N px, ?anchor=X renames its data-src (or "" removes it),
+      // ?dup=1 adds a second element with the same data-src.
+      const query = new URLSearchParams(location.search);
+      document.getElementById("gap").style.height = `${query.get("gap") ?? 0}px`;
+      const card = document.getElementById("card");
+      const anchor = query.get("anchor") ?? "card-a";
+      if (anchor !== "") card.dataset.src = anchor;
+      if (query.has("dup")) document.getElementById("dup").dataset.src = anchor;
+      let hits = 0;
+      document.getElementById("anchored").addEventListener("click", () => { hits += 1; });
+      document.getElementById("fail").addEventListener("click", () => {
+        console.error("boom", { code: 7 });
+        const toast = document.createElement("p");
+        toast.className = "toast";
+        toast.textContent = "Could not save";
+        document.getElementById("toasts").append(toast);
+        Promise.reject(new Error("rejected"));
+        setTimeout(() => { throw new Error("thrown"); }, 20);
+      });
       window.fixtureState = () => ({
         text: document.getElementById("editor").innerText,
         count,
+        hits,
         scrollerTop: document.getElementById("scroller").scrollTop,
         windowY: scrollY,
         theme: localStorage.getItem("app:theme"),

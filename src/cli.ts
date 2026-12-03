@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // replay RECORDING.json --url BASE [--browser chromium|firefox] [--speed X] [--headed]
-//                       [--screenshot FILE] [--snapshot-at MS,MS,... --snapshots DIR]
+//                       [--anchor-attribute ATTR] [--error-selector CSS] [--screenshot FILE] [--snapshot-at MS,MS,... --snapshots DIR]
 //
 // Plays a recording (written by the recorder, bare or inside a copied replay ticket) into a fresh
 // browser page at BASE, through Playwright's real input path, and prints what was played as JSON.
@@ -17,7 +17,7 @@ import { openRecording, replay } from "./replay/replayer.js";
 import { snapshotsAt } from "./replay/snapshots.js";
 
 const USAGE =
-  "usage: replay RECORDING.json --url BASE [--browser chromium|firefox] [--speed X] [--headed] [--screenshot FILE] [--snapshot-at MS,MS --snapshots DIR]";
+  "usage: replay RECORDING.json --url BASE [--browser chromium|firefox] [--speed X] [--headed] [--anchor-attribute ATTR] [--error-selector CSS] [--screenshot FILE] [--snapshot-at MS,MS --snapshots DIR]";
 
 /** The recording in a file: a bare one, or the one inside a replay ticket ({ kind: "page-replay", recording }). */
 const recordingIn = (json: unknown): unknown =>
@@ -33,6 +33,8 @@ async function main(): Promise<void> {
       browser: { type: "string", default: "chromium" },
       speed: { type: "string", default: "1" },
       headed: { type: "boolean", default: false },
+      "anchor-attribute": { type: "string" },
+      "error-selector": { type: "string" },
       screenshot: { type: "string" },
       "snapshot-at": { type: "string" },
       snapshots: { type: "string" },
@@ -63,7 +65,12 @@ async function main(): Promise<void> {
     page.on("pageerror", (error) => {
       process.stderr.write(`page error: ${error.message}\n`);
     });
-    const result = await replay(page, rec, snaps === null ? { speed } : { speed, sample: snaps.sample });
+    const result = await replay(page, rec, {
+      speed,
+      ...(snaps !== null && { sample: snaps.sample }),
+      ...(values["anchor-attribute"] !== undefined && { anchorBy: values["anchor-attribute"] }),
+      ...(values["error-selector"] !== undefined && { errorSelector: values["error-selector"] }),
+    });
     if (values.screenshot !== undefined) await page.screenshot({ path: values.screenshot });
     process.stdout.write(`${JSON.stringify(snaps === null ? result : { ...result, snapshots: snaps.taken }, undefined, 2)}\n`);
   } finally {

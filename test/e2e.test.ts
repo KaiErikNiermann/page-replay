@@ -10,7 +10,7 @@ import { build } from "esbuild";
 import { chromium, firefox, type Browser, type BrowserType, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { isPointerEvent, parseRecording, type Recording } from "../src/format.js";
+import { isErrorEvent, isPointerEvent, parseRecording, type Recording } from "../src/format.js";
 import { openRecording, replay } from "../src/replay/replayer.js";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
@@ -19,6 +19,7 @@ const OUT = path.join(ROOT, ".scratch", "e2e");
 interface FixtureState {
   readonly text: string;
   readonly count: number;
+  readonly hits: number;
   readonly scrollerTop: number;
   readonly windowY: number;
   readonly theme: string | null;
@@ -99,7 +100,7 @@ async function record(
   browser: Browser,
   driver: (page: Page) => Promise<void>,
   hasTouch: boolean,
-): Promise<{ recording: Recording; expected: FixtureState }> {
+): Promise<{ recording: Recording; expected: FixtureState; consoleAfterStop: string }> {
   const context = await browser.newContext({
     viewport: { width: 800, height: 600 },
     deviceScaleFactor: 2,
@@ -114,7 +115,12 @@ async function record(
       globalThis as unknown as {
         PageReplayRecorder: { createRecorder(o: object): { start(): void } };
       }
-    ).PageReplayRecorder.createRecorder({ storagePrefixes: ["app:"] });
+    ).PageReplayRecorder.createRecorder({
+      storagePrefixes: ["app:"],
+      anchor: (el: Element) => el.closest<HTMLElement>("[data-src]")?.dataset["src"] ?? null,
+      errors: true,
+      errorSelector: ".toast",
+    });
     Reflect.set(globalThis, "recorder", recorder);
     recorder.start();
   });
@@ -123,8 +129,38 @@ async function record(
   const recording = parseRecording(
     await page.evaluate(() => (Reflect.get(globalThis, "recorder") as { stop(): unknown }).stop()),
   );
+  const consoleAfterStop = await page.evaluate(() => String(console.error));
   await context.close();
-  return { recording, expected };
+  return { recording, expected, consoleAfterStop };
+}
+
+const dblclickCard = async (page: Page): Promise<void> => {
+  await page.dblclick("#anchored");
+  await page.waitForTimeout(100);
+};
+
+const failOnce = async (page: Page): Promise<void> => {
+  await page.click("#fail");
+  await page.waitForTimeout(200);
+};
+
+/** Records a double click on the anchored card, then replays it on the page at `?query`. */
+async function replayAt(
+  type: BrowserType,
+  query: string,
+  options: Parameters<typeof replay>[2],
+): Promise<{ result: Awaited<ReturnType<typeof replay>>; state: FixtureState; recording: Recording }> {
+  const browser = await type.launch({ headless: true });
+  try {
+    const { recording } = await record(browser, dblclickCard, false);
+    const { context, page } = await openRecording(browser, { ...recording, url: `/index.html?${query}` }, { baseUrl });
+    const result = await replay(page, recording, { tailMs: 200, ...options });
+    const state = await settledState(page);
+    await context.close();
+    return { result, state, recording };
+  } finally {
+    await browser.close();
+  }
 }
 
 beforeAll(serve);
@@ -203,5 +239,89 @@ describe.each([
     } finally {
       await browser.close();
     }
+  });
+
+  describe("when the layout changes between recording and replay", () => {
+    it("records the anchored element a press landed on", async () => {
+      const { recording } = await replayAt(type, "", { anchorBy: "data-src" });
+      const presses = recording.events.filter(isPointerEvent).filter((e) => e.type === "down" || e.type === "up");
+      expect(presses).toHaveLength(4);
+      for (const e of presses) expect(e.target).toMatchObject({ anchor: "card-a", w: 202, h: 52 });
+      expect(recording.events.filter(isPointerEvent).find((e) => e.type === "move")).not.toHaveProperty("target");
+    });
+
+    it("still hits the anchored element when a spacer pushed it down", async () => {
+      const { result, state } = await replayAt(type, "gap=150", { anchorBy: "data-src" });
+      expect(state.hits).toBe(2);
+      expect(result.retargeted).toBe(2);
+      expect(result.fallbacks).toEqual({});
+    });
+
+    it("misses it by the recorded coordinates alone", async () => {
+      const { result, state } = await replayAt(type, "gap=150", {});
+      expect(state.hits).toBe(0);
+      expect(result.retargeted).toBe(0);
+    });
+
+    it("falls back to the coordinates, and counts it, when the anchor is gone", async () => {
+      const { result, state } = await replayAt(type, "anchor=", { anchorBy: "data-src" });
+      expect(state.hits).toBe(2);
+      expect(result.retargeted).toBe(0);
+      expect(result.fallbacks).toEqual({ "target-missing": 2 });
+    });
+
+    it("falls back to the coordinates, and counts it, when the anchor is ambiguous", async () => {
+      const { result, state } = await replayAt(type, "dup=1", { anchorBy: (anchor) => `[data-src="${anchor}"]` });
+      expect(state.hits).toBe(2);
+      expect(result.fallbacks).toEqual({ "target-ambiguous": 2 });
+    });
+  });
+
+  describe("page errors", () => {
+    it("records them and reports what the replay saw next to them", async () => {
+      const browser = await type.launch({ headless: true });
+      try {
+        const { recording, consoleAfterStop } = await record(browser, failOnce, false);
+        const errors = recording.events.filter(isErrorEvent);
+        expect(errors.map((e) => [e.source, e.message])).toEqual([
+          ["console", 'boom {"code":7}'],
+          ["element", "Could not save"],
+          ["unhandledrejection", "Error: rejected"],
+          ["window", expect.stringContaining("thrown") as string],
+        ]);
+        // The recorder put console.error back when it stopped.
+        expect(consoleAfterStop).toContain("[native code]");
+
+        for (const errorSelector of [".toast", undefined]) {
+          const { context, page } = await openRecording(browser, recording, { baseUrl });
+          const result = await replay(page, recording, { tailMs: 200, ...(errorSelector && { errorSelector }) });
+          expect(result.errors.recorded).toEqual(errors);
+          expect(result.errors.replayed.map((e) => e.source)).toEqual(
+            errorSelector ? errors.map((e) => e.source) : errors.map((e) => e.source).filter((s) => s !== "element"),
+          );
+          expect(result.errors.same).toBe(true);
+          expect(result.errors.lost).toBe(false);
+          expect(await page.evaluate(() => String(console.error))).toContain("[native code]");
+          await context.close();
+        }
+      } finally {
+        await browser.close();
+      }
+    });
+
+    it("says so when the replay ends differently", async () => {
+      const browser = await type.launch({ headless: true });
+      try {
+        const { recording } = await record(browser, failOnce, false);
+        const { context, page } = await openRecording(browser, recording, { baseUrl });
+        // Cut the replay short of the click, so none of the recorded errors happen.
+        const result = await replay(page, { ...recording, events: recording.events.filter((e) => e.type === "move" || e.type === "error") }, { tailMs: 50 });
+        expect(result.errors.same).toBe(false);
+        expect(result.errors.replayed).toEqual([]);
+        await context.close();
+      } finally {
+        await browser.close();
+      }
+    });
   });
 });

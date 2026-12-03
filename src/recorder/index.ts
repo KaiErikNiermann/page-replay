@@ -23,6 +23,10 @@ import {
   type Recording,
   type RecordedStorage,
 } from "../format.js";
+import { watchPageErrors } from "../page-errors.js";
+import { pressTarget, type AnchorFn } from "./anchor.js";
+
+export type { AnchorFn } from "./anchor.js";
 
 export interface RecorderOptions {
   /** An element whose own input is not recorded (the recorder's controls). */
@@ -33,6 +37,23 @@ export interface RecorderOptions {
   readonly storagePrefixes?: readonly string[];
   /** A label for a pointer event's target, stored as its `note` (a card id, a widget name). */
   readonly annotate?: (target: Element) => string | undefined;
+  /**
+   * Names the element a press landed on (`el.closest("[data-src]")?.getAttribute("data-src")`),
+   * called with the pressed element and then its ancestors until one gets a name. A `down` or
+   * `up` on a named element records `target`: the name, where in the element's box the press was
+   * and the box's size, so a replay can aim at the same spot when the layout has moved. The
+   * anchored element is the outermost ancestor that gets the same name.
+   */
+  readonly anchor?: AnchorFn;
+  /**
+   * Also record page errors while recording: uncaught errors, unhandled rejections and
+   * `console.error` calls (wrapped only until `stop()`), and, with `errorSelector`, the text of
+   * elements matching that CSS selector at the moment they are added to the page (an error
+   * toast). Error text can hold what the page logs, so it is off unless `errors` is true or
+   * `errorSelector` is given.
+   */
+  readonly errors?: boolean;
+  readonly errorSelector?: string;
   /**
    * While the focus is on an element whose shadow root cannot be read (a custom element with a
    * closed root, which may hold a password field), key, text and composition events are
@@ -142,6 +163,7 @@ export function createRecorder(options: RecorderOptions = {}): Recorder {
   let t0 = 0;
   let header: Omit<Recording, "durationMs" | "events"> | undefined;
   let controller: AbortController | undefined;
+  const watchErrors = options.errors === true || options.errorSelector !== undefined;
   /** The key press that currently drives text input, if any. */
   let drivingKey: string | undefined;
 
@@ -199,6 +221,10 @@ export function createRecorder(options: RecorderOptions = {}): Recorder {
     if (isIgnored(e)) return;
     const el = targetElement(e.composedPath()[0] ?? e.target);
     const note = el ? options.annotate?.(el) : undefined;
+    const target =
+      el && options.anchor && (type === "down" || type === "up")
+        ? pressTarget(el, options.anchor, e.clientX, e.clientY)
+        : undefined;
     push({
       t: now(),
       type,
@@ -213,6 +239,7 @@ export function createRecorder(options: RecorderOptions = {}): Recorder {
       width: e.width,
       height: e.height,
       ...(note !== undefined && { note }),
+      ...(target !== undefined && { target }),
     });
   };
 
@@ -306,6 +333,18 @@ export function createRecorder(options: RecorderOptions = {}): Recorder {
     if (verdict !== "drop") push({ t: now(), type, data: verdict === "redact" ? "" : e.data });
   };
 
+  /** Records page errors until `signal` aborts, when asked to by the options. */
+  function watchErrorsUntil(signal: AbortSignal): void {
+    if (!watchErrors) return;
+    const stopWatch = watchPageErrors({
+      ...(options.errorSelector !== undefined && { selector: options.errorSelector }),
+      report: (source, message) => {
+        push({ t: now(), type: "error", source, message });
+      },
+    });
+    signal.addEventListener("abort", stopWatch);
+  }
+
   function listen(signal: AbortSignal): void {
     const opts = { capture: true, passive: true, signal };
     watch(document);
@@ -359,6 +398,7 @@ export function createRecorder(options: RecorderOptions = {}): Recorder {
       };
       controller = new AbortController();
       listen(controller.signal);
+      watchErrorsUntil(controller.signal);
     },
     stop() {
       controller?.abort();

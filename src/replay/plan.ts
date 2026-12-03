@@ -12,6 +12,7 @@ export type SkipReason =
   | "composing-input"
   | "input-observation"
   | "composition-observation"
+  | "error-observation"
   | "unreplayable-key"
   | "unsupported-input-type"
   | "empty-text"
@@ -91,6 +92,9 @@ export function createPlanner(scrollAfterInputMs: number): Planner {
         }
         case "input": {
           return skip("input-observation");
+        }
+        case "error": {
+          return skip("error-observation");
         }
         case "compositionstart":
         case "compositionupdate": {

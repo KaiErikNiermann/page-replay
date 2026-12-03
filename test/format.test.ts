@@ -27,6 +27,45 @@ describe("parseRecording", () => {
     expect(parseRecording(roundTrip(rec))).toEqual(rec);
   });
 
+  it("accepts a version 1 recording written before press targets and error events", () => {
+    // The shape the recorder wrote at the first release: no `target`, no `error` events.
+    const press = { button: 0, buttons: 1, pointerId: 1, pointerType: "mouse", isPrimary: true, pressure: 0.5, width: 1, height: 1 };
+    const old: unknown = {
+      version: 1,
+      url: "/index.html?x=1",
+      startedAt: "2026-12-01T00:00:00.000Z",
+      userAgent: "Mozilla/5.0",
+      viewport: { w: 800, h: 600, dpr: 2 },
+      hasTouch: false,
+      scroll: { x: 0, y: 0 },
+      storage: { local: {}, session: {} },
+      durationMs: 40,
+      events: [
+        { t: 10, type: "down", x: 10, y: 20, note: "card", ...press },
+        { t: 20, type: "up", x: 10, y: 20, ...press, buttons: 0 },
+        { t: 30, type: "scroll", target: "window", x: 0, y: 40 },
+      ],
+    };
+    expect(parseRecording(old)).toEqual(old);
+  });
+
+  it("accepts a press target and error events, and names the target field that is wrong", () => {
+    const target = { anchor: "card-a", dx: 3, dy: 4, w: 100, h: 50 };
+    const rec = recordingOf([
+      pointer("down", 1, { target }),
+      pointer("up", 2, { target }),
+      { t: 3, type: "error", source: "console", message: "boom" },
+    ]);
+    expect(parseRecording(roundTrip(rec))).toEqual(rec);
+    const bad = recordingOf([pointer("down", 1, { target: { ...target, dx: "3" } as never })]);
+    expect(() => parseRecording(bad)).toThrow(/events\[0\]\.target: "dx" must be number/);
+    const notObject = recordingOf([pointer("down", 1, { target: 5 as never })]);
+    expect(() => parseRecording(notObject)).toThrow(/"target" must be an object/);
+    expect(() => parseRecording(recordingOf([{ t: 1, type: "error", source: 1, message: "x" } as never]))).toThrow(
+      /"source" must be string/,
+    );
+  });
+
   it("carries the current version", () => {
     expect(recordingOf([]).version).toBe(RECORDING_VERSION);
   });

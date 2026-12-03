@@ -6,10 +6,27 @@
 
 import type { Browser, BrowserContext, CDPSession, Page } from "playwright";
 
-import type { InputRecEvent, PointerRecEvent, RecEvent, Recording } from "../format.js";
+import {
+  isErrorEvent,
+  type ErrorRecEvent,
+  type InputRecEvent,
+  type PointerRecEvent,
+  type PressTarget,
+  type RecEvent,
+  type Recording,
+} from "../format.js";
+import { watchPageErrors } from "../page-errors.js";
 import { createPlanner, inputAction, type SkipReason } from "./plan.js";
 import { createClickCounter } from "./clicks.js";
 import { playSchedule, systemClock, type Clock, type Sampler } from "./schedule.js";
+import {
+  aimPoint,
+  anchorSelector,
+  createShifts,
+  type AnchorBy,
+  type Box,
+  type FallbackReason,
+} from "./targets.js";
 
 export interface ReplayOptions {
   /** 1 plays at the recorded timing; default 1. */
@@ -24,6 +41,35 @@ export interface ReplayOptions {
   /** Recording time kept after the last event; default 1000. */
   readonly tailMs?: number;
   readonly clock?: Clock;
+  /**
+   * Aims a press at the element it landed on rather than the recorded coordinates, for events
+   * that carry a `target` (the recorder's `anchor` option). A string is the attribute that holds
+   * the anchor (`"data-src"` finds `[data-src="<anchor>"]`); a function maps an anchor to a CSS
+   * selector. The press goes to the element's box at the recorded offset (scaled when the box
+   * has changed size) when exactly one element matches; otherwise it goes to the recorded
+   * coordinates and is counted in the result's `fallbacks`. Without it targets are ignored.
+   */
+  readonly anchorBy?: AnchorBy;
+  /**
+   * The CSS selector whose added elements' text counts as a page error while replaying, as the
+   * recorder's `errorSelector` did; without it recorded `element` errors are not compared.
+   */
+  readonly errorSelector?: string;
+}
+
+/** The errors of a replay next to the recorded ones, so a caller can tell if it ended alike. */
+export interface ReplayErrors {
+  /** The recording's `error` events. */
+  readonly recorded: readonly ErrorRecEvent[];
+  /** Errors seen while replaying, `t` in recording ms (scaled by the replay's speed). */
+  readonly replayed: readonly ErrorRecEvent[];
+  /**
+   * Whether the replayed errors are the recorded ones, in order, by source and message. `element`
+   * errors count only when the replay was given an `errorSelector`.
+   */
+  readonly same: boolean;
+  /** True when the page was left or reloaded during the replay, so `replayed` is incomplete. */
+  readonly lost: boolean;
 }
 
 export interface ReplayResult {
@@ -36,6 +82,11 @@ export interface ReplayResult {
   readonly skipped: Readonly<Partial<Record<SkipReason | "touch-gesture-in-firefox", number>>>;
   readonly maxLagMs: number;
   readonly elapsedMs: number;
+  /** Presses aimed at their anchored element (`anchorBy`), counted once per press (its release follows it). */
+  readonly retargeted: number;
+  /** Presses with a target that went to their recorded coordinates instead, by reason. */
+  readonly fallbacks: Readonly<Partial<Record<FallbackReason, number>>>;
+  readonly errors: ReplayErrors;
 }
 
 export interface OpenOptions {
@@ -185,19 +236,37 @@ class TouchPlayer {
 
 type Counts = Partial<Record<SkipReason | "touch-gesture-in-firefox", number>>;
 
+/** The anchored element's box, or why there is none: no match, or several. */
+async function anchorBox(page: Page, selector: string): Promise<Box | FallbackReason> {
+  const { count, box } = await page.evaluate((sel) => {
+    const found = document.querySelectorAll(sel);
+    const rect = found.length === 1 ? found[0]?.getBoundingClientRect() : undefined;
+    return {
+      count: found.length,
+      box: rect && { left: rect.left, top: rect.top, width: rect.width, height: rect.height },
+    };
+  }, selector);
+  if (box !== undefined) return box;
+  return count === 0 ? "target-missing" : "target-ambiguous";
+}
+
 class Replayer {
   private readonly planner;
   private readonly at = { x: NaN, y: NaN };
   /** Each press's place in its click series, which a release repeats (a double click needs it: clicks.ts). */
   private readonly clicks = createClickCounter();
+  private readonly shifts = createShifts();
   private clickCount = 1;
   readonly skipped: Counts = {};
+  readonly fallbacks: Partial<Record<FallbackReason, number>> = {};
+  retargeted = 0;
 
   constructor(
     private readonly page: Page,
     private readonly touch: TouchPlayer,
     scrollAfterInputMs: number,
     private readonly wheelScale: number,
+    private readonly anchorBy: AnchorBy | undefined,
   ) {
     this.planner = createPlanner(scrollAfterInputMs);
   }
@@ -213,14 +282,42 @@ class Replayer {
     this.at.y = y;
   }
 
-  private async pointer(e: PointerRecEvent): Promise<void> {
+  /** How far the press `e` is aimed from where it was recorded: zero without a usable target. */
+  private async aim(e: PointerRecEvent, target: PressTarget | undefined): Promise<{ dx: number; dy: number }> {
+    if (target === undefined || this.anchorBy === undefined) return { dx: 0, dy: 0 };
+    const box = await anchorBox(this.page, anchorSelector(this.anchorBy, target.anchor));
+    if (typeof box === "string") {
+      this.fallbacks[box] = (this.fallbacks[box] ?? 0) + 1;
+      return { dx: 0, dy: 0 };
+    }
+    this.retargeted += 1;
+    const to = aimPoint(target, box);
+    return { dx: to.x - e.x, dy: to.y - e.y };
+  }
+
+  /**
+   * The event as it is played. A press fixes the shift for its pointer, which the moves and the
+   * release after it keep; a release with no press before it aims by its own target.
+   */
+  private async shifted(e: PointerRecEvent): Promise<PointerRecEvent> {
+    if (e.type === "down" || (e.type === "up" && !this.shifts.has(e.pointerId))) {
+      const { dx, dy } = await this.aim(e, e.target);
+      this.shifts.set(e.pointerId, dx, dy);
+    }
+    const out = this.shifts.apply(e);
+    if (e.type === "up" || e.type === "cancel") this.shifts.clear(e.pointerId);
+    return out;
+  }
+
+  private async pointer(recorded: PointerRecEvent): Promise<void> {
+    const e = await this.shifted(recorded);
     if (e.pointerType === "touch") {
       if (!(await this.touch.play(e))) this.count("touch-gesture-in-firefox");
       return;
     }
     await this.moveTo(e.x, e.y);
     if (e.type === "down") {
-      this.clickCount = this.clicks.press(e);
+      this.clickCount = this.clicks.press(recorded);
       await this.page.mouse.down({ button: buttonOf(e.button), clickCount: this.clickCount });
     } else if (e.type === "up") await this.page.mouse.up({ button: buttonOf(e.button), clickCount: this.clickCount });
   }
@@ -233,6 +330,7 @@ class Replayer {
   }
 
   async play(e: RecEvent): Promise<void> {
+    if (e.type === "cancel") this.shifts.clear(e.pointerId);
     const decision = this.planner.decide(e);
     if (decision.kind === "skip") {
       this.count(decision.reason);
@@ -284,6 +382,50 @@ class Replayer {
   }
 }
 
+interface KeptError {
+  readonly source: ErrorRecEvent["source"];
+  readonly message: string;
+  /** `performance.now()` in the page. */
+  readonly at: number;
+}
+
+const errorKey = (e: ErrorRecEvent): string => `${e.source}\n${e.message}`;
+
+/** Stops the page's error watch and sets what it saw beside what the recording had. */
+async function collectErrors(
+  page: Page,
+  rec: Recording,
+  watchedElements: boolean,
+  watchStart: number,
+  speed: number,
+): Promise<ReplayErrors> {
+  let kept: KeptError[] | undefined;
+  try {
+    kept = await page.evaluate(() => {
+      const watch = Reflect.get(globalThis, "__page_replay_watch__") as
+        | { readonly events: KeptError[]; readonly stop: () => void }
+        | undefined;
+      watch?.stop();
+      return watch?.events;
+    });
+  } catch {
+    // The page is gone (closed, crashed): nothing to collect.
+  }
+  const recorded = rec.events.filter(isErrorEvent);
+  const replayed = (kept ?? []).map(
+    (e): ErrorRecEvent => ({
+      t: Math.round((e.at - watchStart) * speed * 10) / 10,
+      type: "error",
+      source: e.source,
+      message: e.message,
+    }),
+  );
+  const comparable = (e: ErrorRecEvent): boolean => watchedElements || e.source !== "element";
+  const want = recorded.filter((e) => comparable(e)).map((e) => errorKey(e));
+  const got = replayed.filter((e) => comparable(e)).map((e) => errorKey(e));
+  return { recorded, replayed, same: want.length === got.length && want.every((k, i) => k === got[i]), lost: kept === undefined };
+}
+
 /**
  * Plays `rec` into `page`, which must be in the recording's starting state (`openRecording`).
  * Events keep their recorded timing; moves and scrolls the next one overtook are dropped when
@@ -309,7 +451,13 @@ export async function replay(
     new TouchPlayer(page, cdp),
     options.scrollAfterInputMs ?? SCROLL_AFTER_INPUT_MS,
     isChromium ? rec.viewport.dpr : 1,
+    options.anchorBy,
   );
+  // The same function the recorder runs, run in the page (Playwright sends its source).
+  await page.evaluate(watchPageErrors as (o: object) => unknown, {
+    ...(options.errorSelector !== undefined && { selector: options.errorSelector }),
+  });
+  const watchStart = await page.evaluate(() => performance.now());
   const sample = options.sample;
   const sampler: Sampler | undefined = sample && {
     everyMs: sample.everyMs,
@@ -324,6 +472,15 @@ export async function replay(
   });
   await cdp?.detach();
   const skippedTotal = Object.values(player.skipped).reduce((a, b) => a + b, 0);
+  const errors = await collectErrors(page, rec, options.errorSelector !== undefined, watchStart, options.speed ?? 1);
   // The schedule counts an event as applied once the replayer has looked at it.
-  return { events: rec.events.length, ...stats, applied: stats.applied - skippedTotal, skipped: player.skipped };
+  return {
+    events: rec.events.length,
+    ...stats,
+    applied: stats.applied - skippedTotal,
+    skipped: player.skipped,
+    retargeted: player.retargeted,
+    fallbacks: player.fallbacks,
+    errors,
+  };
 }
