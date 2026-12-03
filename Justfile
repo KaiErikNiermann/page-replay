@@ -33,8 +33,9 @@ fmt:
     pnpm lint:fix
 
 # Run the unit and end-to-end tests (headless Chromium and Firefox)
+[positional-arguments]
 test *args:
-    pnpm exec vitest run {{ args }}
+    pnpm exec vitest run "$@"
 
 # Re-run the tests on change
 test-watch:
@@ -43,8 +44,9 @@ test-watch:
 # --- Replay ---
 
 # Play a recording into a page: just replay REC.json --url http://127.0.0.1:5173 [--browser firefox]
+[positional-arguments]
 replay recording *args: build
-    node dist/cli.js {{ recording }} {{ args }}
+    node dist/cli.js "$@"
 
 # The project's own semgrep rules (.semgrep/: replay code never fires synthetic events), with their planted cases
 semgrep:
