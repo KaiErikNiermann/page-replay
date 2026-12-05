@@ -66,6 +66,8 @@ dup:
 
 # Unused files, exports and dependencies (knip.config.ts)
 unused:
+    # docs/tsconfig.json extends SvelteKit's generated one, which a fresh checkout lacks.
+    pnpm --dir docs exec svelte-kit sync
     pnpm exec knip
 
 # --- Docs ---
