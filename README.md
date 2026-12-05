@@ -2,11 +2,15 @@
 
 A debugging toolkit for web pages that does not know which page it is debugging: a performance HUD overlay, a recorder that captures a person's real input, and a Node replayer that plays a recording back into a fresh browser through Playwright's real input path.
 
+Documentation: https://kaierikniermann.github.io/page-replay/ (also as [llms.txt](https://kaierikniermann.github.io/page-replay/llms.txt)).
+
+Install with `pnpm add -D @appulsauce/page-replay`, then `pnpm exec playwright install chromium firefox`.
+
 ## Pieces
 
-- `page-replay/perf-hud` (browser): `attachPerfHud(options)` adds a MangoHud-style overlay with FPS, frame times, a frametime graph, the app's own work per frame, long animation frames, heap, DOM size and the GPU's name. It runs its rAF loop only while shown. Toggle it with `hud.show(true)`, `hud.show(false)`, `hud.toggle()`, Shift+F12, a `?hud` query parameter or a checkbox. Its stylesheet is `page-replay/perf-hud.css` (one `@layer components`); the `--hud-*` custom properties are the inputs a host rebinds.
-- `page-replay/recorder` (browser): `createRecorder(options)` returns `{ start, stop, isRecording }`; `stop()` returns a `Recording`. `saveRecording(rec, { endpoint })` posts it to a server or downloads it. Nothing touches the page until `start()`.
-- `page-replay` (Node): `openRecording(browser, rec, { baseUrl })` opens a page in the recording's starting state, `replay(page, rec, options)` plays the events, `parseRecording(json)` validates a file, `recordingsHandler({ dir })` is an HTTP handler that saves recordings the recorder posts, and `RECORDING_VERSION` names the format version.
+- `@appulsauce/page-replay/perf-hud` (browser): `attachPerfHud(options)` adds a MangoHud-style overlay with FPS, frame times, a frametime graph, the app's own work per frame, long animation frames, heap, DOM size and the GPU's name. It runs its rAF loop only while shown. Toggle it with `hud.show(true)`, `hud.show(false)`, `hud.toggle()`, Shift+F12, a `?hud` query parameter or a checkbox. Its stylesheet is `@appulsauce/page-replay/perf-hud.css` (one `@layer components`); the `--hud-*` custom properties are the inputs a host rebinds.
+- `@appulsauce/page-replay/recorder` (browser): `createRecorder(options)` returns `{ start, stop, isRecording }`; `stop()` returns a `Recording`. `saveRecording(rec, { endpoint })` posts it to a server or downloads it. Nothing touches the page until `start()`.
+- `@appulsauce/page-replay` (Node): `openRecording(browser, rec, { baseUrl })` opens a page in the recording's starting state, `replay(page, rec, options)` plays the events, `parseRecording(json)` validates a file, `recordingsHandler({ dir })` is an HTTP handler that saves recordings the recorder posts, and `RECORDING_VERSION` names the format version.
 - `replay RECORDING.json --url BASE [--browser chromium|firefox] [--speed X] [--headed] [--anchor-attribute ATTR] [--error-selector CSS] [--screenshot FILE]` (also `page-replay`) is the command-line form.
 
 A host page imports the browser parts by relative path or package name and bundles them, for example `esbuild --bundle --format=iife --target=es2020`. `test/bundle.test.ts` checks that both entry points bundle that way and define only their exports when evaluated with no DOM.

@@ -16,7 +16,7 @@ rules:
       - pattern: $X.dispatchEvent(...)
       - pattern: $X.dispatchEvent
     metadata:
-      rcp-origin: page-replay design rule (notes TASK-44, 2026-12-02)
+      rcp-origin: page-replay design rule (2026-12-02)
 
   - id: page-replay-composed-event-target
     languages: [typescript]
