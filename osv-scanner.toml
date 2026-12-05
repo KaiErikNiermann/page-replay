@@ -1,0 +1,14 @@
+# minimatch 10.2.6 is used only by typedoc (docs API generation, dev only), on
+# the entry-point globs in docs/typedoc.config.mjs: our own fixed input, so
+# neither a crafted escape() input nor a glob built to amplify applies. No
+# 10.x release fixes them, and typedoc 0.28.20 fails on minimatch 11 (it calls
+# Minimatch.matchOne). Drop both once typedoc accepts minimatch >= 11.0.8.
+[[IgnoredVulns]]
+id = "GHSA-c859-jr93-m5j4"
+ignoreUntil = 2027-03-01
+reason = "typedoc-only minimatch 10.2.6 on trusted globs; no fixed 10.x; typedoc breaks on 11"
+
+[[IgnoredVulns]]
+id = "GHSA-g3hv-75wg-m249"
+ignoreUntil = 2027-03-01
+reason = "typedoc-only minimatch 10.2.6 on trusted globs; no fixed 10.x; typedoc breaks on 11"
