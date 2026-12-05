@@ -8,3 +8,5 @@ docs/build/
 docs/.svelte-kit/
 .upstream-issues/
 .playwright-mcp/
+/backlog/
+CLAUDE.md
