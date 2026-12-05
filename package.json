@@ -26,8 +26,8 @@
     "./package.json": "./package.json"
   },
   "bin": {
-    "page-replay": "./dist/cli.js",
-    "replay": "./dist/cli.js"
+    "page-replay": "dist/cli.js",
+    "replay": "dist/cli.js"
   },
   "files": [
     "dist",
