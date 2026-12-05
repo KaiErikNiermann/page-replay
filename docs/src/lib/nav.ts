@@ -23,17 +23,20 @@ export const NAV: readonly NavSection[] = [
       {
         title: 'Introduction',
         path: '/',
-        summary: 'Placeholder: content to come.',
+        summary:
+          'A performance HUD, a recorder of real user input, and a replayer that plays it back through Playwright.',
       },
       {
         title: 'Installation',
         path: '/docs/installation',
-        summary: 'Placeholder: content to come.',
+        summary:
+          'Install the package and its browsers, and pick the entry point for each side.',
       },
       {
         title: 'Quickstart',
         path: '/docs/quickstart',
-        summary: 'Placeholder: content to come.',
+        summary:
+          'Record a session, save it to disk, and replay it into a fresh browser.',
       },
     ],
   },
@@ -43,37 +46,43 @@ export const NAV: readonly NavSection[] = [
       {
         title: 'Performance HUD',
         path: '/docs/guide/perf-hud',
-        summary: 'Placeholder: content to come.',
+        summary:
+          'A frame-time overlay with app work per frame, long frames, heap and DOM size.',
       },
       {
         title: 'Recorder',
         path: '/docs/guide/recorder',
-        summary: 'Placeholder: content to come.',
+        summary:
+          'What is recorded, what is kept out, and how recordings are saved.',
       },
       {
         title: 'Replay',
         path: '/docs/guide/replay',
-        summary: 'Placeholder: content to come.',
+        summary:
+          'Playing a recording through real input: timing, skipped events, aiming and the result.',
       },
       {
         title: 'Recording format',
         path: '/docs/guide/recording-format',
-        summary: 'Placeholder: content to come.',
+        summary:
+          "The recording's JSON, every event type, and validation with parseRecording.",
       },
       {
         title: 'Command line',
         path: '/docs/guide/cli',
-        summary: 'Placeholder: content to come.',
+        summary: 'The replay command, its options and its JSON output.',
       },
       {
         title: 'Page errors',
         path: '/docs/guide/page-errors',
-        summary: 'Placeholder: content to come.',
+        summary:
+          "Record a session's errors and check whether a replay hits the same ones.",
       },
       {
         title: 'Contributing',
         path: '/docs/guide/contributing',
-        summary: 'Placeholder: content to come.',
+        summary:
+          'Repository setup, the checks, and the rules replay code follows.',
       },
     ],
   },
@@ -83,7 +92,8 @@ export const NAV: readonly NavSection[] = [
       {
         title: 'API reference',
         path: '/api',
-        summary: 'Placeholder: content to come.',
+        summary:
+          'Every export of the four entry points, generated from the source.',
       },
     ],
   },
