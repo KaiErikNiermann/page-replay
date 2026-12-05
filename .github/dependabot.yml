@@ -1,0 +1,33 @@
+version: 2
+updates:
+  # The workspace root lockfile covers the library and docs/.
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    groups:
+      svelte:
+        patterns: ["svelte", "svelte-check", "@sveltejs/*"]
+      lint:
+        patterns: ["eslint", "eslint-*", "@eslint/*", "typescript-eslint", "stylelint", "stylelint-*", "prettier", "prettier-*"]
+      dev-dependencies:
+        dependency-type: development
+        update-types: [minor, patch]
+
+  # semgrep, for the project's rules and the docs' CSS rules.
+  - package-ecosystem: pip
+    directory: /docs/.lint
+    schedule:
+      interval: weekly
+      day: monday
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      github-actions:
+        patterns: ["*"]

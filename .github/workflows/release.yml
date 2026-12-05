@@ -1,0 +1,61 @@
+name: Release
+
+# Runs when a version tag is pushed (`just release`): checks that the tag is
+# the package's version, runs every check, packs the package and drafts the
+# GitHub release with the tarball attached. `just gh-release NOTES.md` then
+# writes the notes and publishes the draft.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          # No dependency cache in release builds, so a poisoned cache
+          # cannot reach a released tarball.
+          package-manager-cache: false
+      - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4
+        with:
+          just-version: 1.59.0
+      - name: Check the tag matches the package version
+        run: |
+          version=$(node -p "require('./package.json').version")
+          if [ "$TAG" != "v$version" ]; then
+            echo "::error::tag $TAG does not match package.json version $version"
+            exit 1
+          fi
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chromium firefox
+      - run: pipx install poetry && just lint-venv
+      - run: just check
+        env:
+          BASE_PATH: /${{ github.event.repository.name }}
+      - run: mkdir -p .scratch/pack && pnpm pack --pack-destination .scratch/pack
+      - name: Draft the release, or refresh the tarball of an existing one
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" .scratch/pack/*.tgz --clobber
+          else
+            gh release create "$TAG" .scratch/pack/*.tgz --draft --title "$TAG" --notes ""
+          fi
