@@ -74,6 +74,7 @@ jobs:
       - run: just lint
       - run: just semgrep
       - run: just dup
+      - run: just unused
 
   lib:
     needs: changes

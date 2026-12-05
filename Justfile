@@ -64,6 +64,10 @@ semgrep:
 dup:
     pnpm exec jscpd --config .jscpd.json --silent
 
+# Unused files, exports and dependencies (knip.config.ts)
+unused:
+    pnpm exec knip
+
 # --- Docs ---
 
 # Serve the docs site with live reload (builds the library first)
@@ -86,8 +90,8 @@ docs-preview:
 
 # --- Combined ---
 
-# Everything the pre-push hook runs: lint, types, semgrep, duplication, tests, build, docs
-check: lint typecheck semgrep dup test build check-docs
+# Everything the pre-push hook runs: lint, types, semgrep, duplication, unused code, tests, build, docs
+check: lint typecheck semgrep dup unused test build check-docs
 
 # --- Versioning ---
 
