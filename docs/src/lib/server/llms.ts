@@ -5,8 +5,10 @@
  * pages' Markdown and the same API data the reference page renders.
  *
  * A page's Markdown is the mdsvex source made readable without the site:
- * its `<script>` goes, a `<Note>` keeps its text without the tags, twoslash
- * setup above `// ---cut---` is cut, and site links become absolute URLs.
+ * its `<script>` goes, a `<Note>` keeps its text without the tags, a live
+ * demo (`<SomethingDemo />`) becomes a line pointing at the page it runs on,
+ * twoslash setup above `// ---cut---` is cut, and site links (and links to a
+ * heading of the same page) become absolute URLs.
  */
 
 import {Lexer, type Token, type Tokens} from 'marked';
@@ -26,6 +28,8 @@ const siteUrl = (route: string): string =>
 
 const FRONTMATTER = /^---\n[\s\S]*?\n---\n/;
 const SITE_LINK = /\]\((\/[^)\s]*)\)/g;
+const SAME_PAGE_LINK = /\]\((#[^)\s]*)\)/g;
+const DEMO_TAG = /^<[A-Z]\w*Demo\b[^>]*\/>$/;
 const NOTE_TAG = /^<\/?Note\b[^>]*>\s*$/;
 const CUT = '// ---cut---\n';
 
@@ -50,7 +54,7 @@ function codeBlock(token: Tokens.Code): string {
 const trailing = (raw: string): string => raw.slice(raw.trimEnd().length);
 
 /** One top-level token of a page as the text the files carry. */
-function tokenText(token: Token, file: string): string {
+function tokenText(token: Token, file: string, page: NavPage): string {
   const raw = token.raw.trim();
   if (token.type === 'code') {
     return codeBlock(token as Tokens.Code) + trailing(token.raw);
@@ -58,13 +62,18 @@ function tokenText(token: Token, file: string): string {
   // A `<Note>` wrapper goes; the paragraphs inside it are tokens of their own.
   if (NOTE_TAG.test(raw)) return '';
   if (token.type === 'html' && raw.startsWith('<script')) return '';
+  if (DEMO_TAG.test(raw)) {
+    return `A live demo runs here on the site: ${siteUrl(page.path)}${trailing(token.raw)}`;
+  }
   if (/^<[A-Z]/.test(raw) || token.type === 'html') {
     throw new Error(`${file}: no plain-text form for ${raw.slice(0, 40)}`);
   }
-  return token.raw.replaceAll(
-    SITE_LINK,
-    (_, route: string) => `](${siteUrl(route)})`
-  );
+  return token.raw
+    .replaceAll(SITE_LINK, (_, route: string) => `](${siteUrl(route)})`)
+    .replaceAll(
+      SAME_PAGE_LINK,
+      (_, hash: string) => `](${siteUrl(page.path)}${hash})`
+    );
 }
 
 /** A Markdown page as the llms files carry it. */
@@ -74,7 +83,7 @@ function pageText(page: NavPage): string {
   if (source === undefined) throw new Error(`no Markdown for ${page.path}`);
   const text = new Lexer()
     .lex(source.replace(FRONTMATTER, ''))
-    .map((token) => tokenText(token, file))
+    .map((token) => tokenText(token, file, page))
     .join('')
     .replaceAll(/\n{3,}/g, '\n\n')
     .trim();
