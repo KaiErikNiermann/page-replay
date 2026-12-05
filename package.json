@@ -35,8 +35,12 @@
     "!dist/**/*.test.*"
   ],
   "sideEffects": false,
+  "publishConfig": {
+    "access": "public"
+  },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
+    "prepublishOnly": "node -e \"require('node:fs').rmSync('dist', {recursive: true, force: true})\" && pnpm run build",
     "typecheck": "tsc --noEmit",
     "lint": "eslint . --max-warnings=0",
     "lint:fix": "eslint . --fix",
