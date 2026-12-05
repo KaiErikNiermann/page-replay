@@ -1,15 +1,21 @@
 name: Publish
 
-# Publishes to npm through trusted publishing (OIDC): npm trusts this
-# workflow file in the `npm` environment, so no token is stored anywhere,
-# and the package gets a provenance attestation.
+# Stages each release on npm through trusted publishing (OIDC): npm trusts
+# this workflow file in the `npm` environment, so no token is stored
+# anywhere, and the package gets a provenance attestation.
+#
+# The trusted publisher allows `npm stage publish` only. A staged version is
+# not public until a maintainer approves it with 2FA, on the package's
+# Staged Packages tab on npmjs.com or with `just stage-approve ID`, so this
+# workflow alone cannot release anything.
 #
 # Runs when a GitHub release is published (`just gh-release NOTES.md`; a
 # draft does not count), or by hand for an existing tag (`just publish`).
 # A version already on npm is skipped, unless `validate` is set: then npm
-# publish runs anyway, logs in through OIDC, and npm rejects the upload. That
-# login is what validates a newly set up trusted publisher, and the job passes
-# only when npm's answer shows the login worked.
+# stage publish runs anyway, to log in through OIDC and validate a newly set
+# up trusted publisher; npm refuses the version, and the job passes only on
+# that refusal. Whether the refusal comes after the login is not documented:
+# check the trusted publisher on the package's Access page afterwards.
 
 on:
   release:
@@ -20,7 +26,7 @@ on:
         description: Tag to publish, e.g. v0.1.0
         required: true
       validate:
-        description: Run npm publish even if the version is on npm, to validate trusted publishing
+        description: Run npm stage publish even if the version is on npm, to validate trusted publishing
         type: boolean
         default: false
 
@@ -62,11 +68,11 @@ jobs:
           # reach the published tarball.
           package-manager-cache: false
           registry-url: https://registry.npmjs.org
-      - name: Check npm can do trusted publishing (11.5.1 or later)
+      - name: Check npm can stage through trusted publishing (11.15.0 or later)
         run: |
           npm --version
-          node -e 'const [a,b,c]=process.argv[1].split(".").map(Number); process.exit(a>11||(a===11&&(b>5||(b===5&&c>=1)))?0:1)' "$(npm --version)" \
-            || { echo "::error::npm $(npm --version) is older than 11.5.1"; exit 1; }
+          node -e 'const [a,b]=process.argv[1].split(".").map(Number); process.exit(a>11||(a===11&&b>=15)?0:1)' "$(npm --version)" \
+            || { echo "::error::npm $(npm --version) is older than 11.15.0, the first with npm stage"; exit 1; }
       - name: Check the tag matches the package version
         run: |
           version=$(node -p "require('./package.json').version")
@@ -75,9 +81,9 @@ jobs:
             exit 1
           fi
       - run: pnpm install --frozen-lockfile
-      # prepublishOnly clears dist/ and builds. npm, not pnpm, publishes: it
-      # is npm that speaks OIDC to the registry.
-      - name: Publish
+      # prepublishOnly clears dist/ and builds. npm, not pnpm, stages: it is
+      # npm that speaks OIDC to the registry.
+      - name: Stage
         run: |
           name=$(node -p "require('./package.json').name")
           version=$(node -p "require('./package.json').version")
@@ -89,13 +95,18 @@ jobs:
               exit 0
             fi
             set +e
-            npm publish --tag "$tag" 2>&1 | tee publish.log
+            npm stage publish --tag "$tag" 2>&1 | tee publish.log
             set -e
             if grep -q "cannot publish over the previously published versions" publish.log; then
-              echo "::notice::npm logged in through OIDC and refused $version as already published: trusted publishing validated"
+              echo "::notice::npm refused $version as already published; check the trusted publisher on the package's Access page"
               exit 0
             fi
-            echo "::error::npm did not answer as a logged-in publisher would; see the log above"
+            echo "::error::npm did not refuse $version as already published; see the log above"
             exit 1
           fi
-          npm publish --tag "$tag"
+          npm stage publish --tag "$tag" 2>&1 | tee publish.log
+          {
+            echo "### $name@$version is staged, not yet public"
+            echo
+            echo "Approve it with 2FA on the Staged Packages tab of https://www.npmjs.com/package/$name, or with \`just stage-approve ID\` (\`just stage-list\` shows the ID)."
+          } >> "$GITHUB_STEP_SUMMARY"

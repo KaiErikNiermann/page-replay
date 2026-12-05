@@ -255,7 +255,7 @@ rerun version:
 publish-dry:
     pnpm publish --dry-run --no-git-checks
 
-# Run the npm Publish workflow for an existing tag (default: the current version)
+# Run the Publish workflow, which stages a tag on npm (default: the current version)
 publish tag="":
     #!/usr/bin/env bash
     set -euo pipefail
@@ -264,7 +264,7 @@ publish tag="":
     gh workflow run publish.yml -R {{ repo }} -f tag="$tag"
     echo "Started the Publish workflow for $tag: gh run list -R {{ repo }} --workflow publish.yml"
 
-# Validate a new npm trusted publisher: npm publish an existing version, which npm refuses after logging in
+# Run the Publish workflow on an existing version, to try validating a new npm trusted publisher
 publish-validate tag="":
     #!/usr/bin/env bash
     set -euo pipefail
@@ -272,6 +272,14 @@ publish-validate tag="":
     tag="${tag:-v$(just _version)}"
     gh workflow run publish.yml -R {{ repo }} -f tag="$tag" -f validate=true
     echo "Started the Publish workflow for $tag in validate mode"
+
+# List the versions staged on npm and waiting for approval
+stage-list:
+    npm stage list "$(node -p "require('./package.json').name")"
+
+# Approve a staged version, making it public (asks for 2FA)
+stage-approve id:
+    npm stage approve "{{ id }}"
 
 # Publish from this machine instead of CI, for a package's first version (npm login first)
 publish-local:
