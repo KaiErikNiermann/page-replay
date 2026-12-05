@@ -13,6 +13,7 @@
   import TwoslashPopups from '#lib/components/TwoslashPopups.svelte';
   import {pageAt} from '#lib/nav.ts';
   import {sitePalette} from '#lib/search/control.ts';
+  import site from '#lib/site.json';
   import {theme} from '#lib/theme.svelte.ts';
 
   let {children}: {children: Snippet} = $props();
@@ -43,9 +44,13 @@
 <svelte:head>
   <title
     >{current && route !== '/'
-      ? `${current.title} · page-replay`
-      : 'page-replay'}</title
+      ? `${current.title} · ${site.name}`
+      : site.name}</title
   >
+  <meta
+    name="description"
+    content={current && route !== '/' ? current.summary : site.description}
+  />
 </svelte:head>
 
 <svelte:window onkeydown={openOnShortcut} />

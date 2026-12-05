@@ -7,16 +7,17 @@
   "scripts": {
     "library": "pnpm --dir .. run build",
     "api": "typedoc --options typedoc.config.mjs",
-    "predev": "pnpm run library && pnpm run api",
+    "prepare-site": "pnpm run library && pnpm run api",
+    "predev": "pnpm run prepare-site",
     "dev": "vite dev",
-    "prebuild": "pnpm run library && pnpm run api",
+    "prebuild": "pnpm run prepare-site",
     "build": "vite build",
     "preview": "vite preview",
-    "check": "pnpm run library && pnpm run api && svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
+    "check": "pnpm run prepare-site && svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
     "lint": "prettier --check . && eslint . --max-warnings=0 && stylelint \"src/**/*.css\" && pnpm run lint:semgrep",
-    "lint:semgrep": "cd .lint && EIO_BACKEND=posix poetry run semgrep --config ../.semgrep --error --quiet ../src",
+    "lint:semgrep": "cd .lint && EIO_BACKEND=posix poetry run semgrep --metrics=off --config ../.semgrep --error --quiet ../src",
     "format": "prettier --write .",
-    "verify": "pnpm run library && pnpm run check && pnpm run lint && pnpm run build"
+    "verify": "pnpm run check && pnpm run lint && pnpm run build"
   },
   "dependencies": {
     "@appulsauce/page-replay": "workspace:*"

@@ -6,11 +6,11 @@
 import GithubSlugger from 'github-slugger';
 import {Lexer, type Token, type Tokens} from 'marked';
 
-import {moduleAnchor} from '../anchors.ts';
-import type {ApiReference} from '../api.ts';
+import {moduleAnchor} from '../api/anchors.ts';
+import type {ApiReference} from '../api/model.ts';
+import {apiReference} from '../api/reference.server.ts';
 import {NAV, type NavPage} from '../nav.ts';
 import type {SearchEntry} from '../search/entries.ts';
-import {apiReference} from './api.ts';
 import {sourceFor} from './sources.ts';
 
 /** The text a run of inline tokens renders as, markup removed. */

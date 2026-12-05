@@ -62,7 +62,11 @@ export default defineConfig([
   {
     // Build tooling: reads the site's own files, and Vite's plugin hooks
     // take their context as `this`.
-    files: ['vite.config.ts', 'highlight.ts', 'src/lib/server/api.ts'],
+    files: [
+      'vite.config.ts',
+      'highlight.ts',
+      'src/lib/api/reference.server.ts',
+    ],
     rules: {
       'security/detect-non-literal-fs-filename': 'off',
       'unicorn/no-this-outside-of-class': 'off',

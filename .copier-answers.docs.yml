@@ -1,0 +1,26 @@
+# Answers for the svelte-docs-template; `copier update` reads them. Change
+# an answer with `copier update --data key=value`, never by hand.
+_commit: 9ba2a1c
+_src_path: ../svelte-docs-template
+package_name: '@appulsauce/page-replay'
+project_name: page-replay
+description: 'Debugging toolkit for web pages: a performance HUD overlay, a recorder
+    for real user input, and a Playwright replayer that plays it back through the
+    browser''s real input path.'
+github_repo: KaiErikNiermann/page-replay
+default_branch: main
+site_url: https://kaierikniermann.github.io/page-replay/
+docs_dir: docs
+library_dependency: workspace
+library_build: pnpm --dir .. run build
+install_command: pnpm add -D @appulsauce/page-replay
+has_api: true
+api_entries:
+    src/index.ts: '@appulsauce/page-replay'
+    src/format.ts: '@appulsauce/page-replay/format'
+    src/recorder/index.ts: '@appulsauce/page-replay/recorder'
+    src/perf-hud/index.ts: '@appulsauce/page-replay/perf-hud'
+api_tsconfig: tsconfig.json
+twoslash: true
+pages_workflow: true
+dev_port: 5175

@@ -1,14 +1,9 @@
 [project]
-name = "page-replay-docs-lint"
+name = "docs-lint"
 version = "0.1.0"
-description = ""
-authors = [
-    {name = "KaiErikNiermann",email = "61298289+KaiErikNiermann@users.noreply.github.com"}
-]
-requires-python = "^3.12"
-dependencies = [
-]
-
+description = "semgrep for the docs site's lint (pnpm run lint:semgrep)"
+requires-python = ">=3.12"
+dependencies = []
 
 [build-system]
 requires = ["poetry-core>=2.0.0,<3.0.0"]

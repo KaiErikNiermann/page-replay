@@ -1,6 +1,6 @@
 <script lang="ts">
-  import ApiMembers from '#lib/components/ApiMembers.svelte';
-  import {moduleAnchor} from '#lib/anchors.ts';
+  import ApiMembers from '#lib/api/ApiMembers.svelte';
+  import {moduleAnchor} from '#lib/api/anchors.ts';
 
   let {data} = $props();
   const {modules} = $derived(data.api);

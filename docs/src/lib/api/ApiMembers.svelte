@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type {ApiMember} from '#lib/api.ts';
+  import type {ApiMember} from './model.ts';
 
   interface Props {
     members: readonly ApiMember[];

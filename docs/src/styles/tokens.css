@@ -103,11 +103,20 @@
     --hairline: 1px solid var(--color-edge);
     --focus-ring: 2px solid var(--color-accent);
     --code-size: 0.875em;
-    --shadow-pop: 0 0.75rem 2.5rem
-      color-mix(in oklch, var(--color-ink) 18%, transparent);
+
+    /* A shadow stays dark; on a dark page it does not read, so there the
+       border alone separates a popup (see the dark rule below). */
+    --shadow-pop: 0 0.75rem 2.5rem oklch(20% 0.02 275deg / 18%);
+
+    /* Stacking order, lowest first: the sticky header, then popups that
+       float over it. Dialogs use the top layer and need no z-index. */
+    --z-header: 10;
+    --z-popup: 15;
+    --popup-max: min(40rem, 100vi - 1rem);
   }
 
   :root[data-theme='dark'] {
     color-scheme: dark;
+    --shadow-pop: none;
   }
 }

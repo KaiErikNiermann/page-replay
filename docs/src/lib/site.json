@@ -1,0 +1,10 @@
+{
+  "name": "page-replay",
+  "package": "@appulsauce/page-replay",
+  "description": "Debugging toolkit for web pages: a performance HUD overlay, a recorder for real user input, and a Playwright replayer that plays it back through the browser's real input path.",
+  "install": "pnpm add -D @appulsauce/page-replay",
+  "repository": "https://github.com/KaiErikNiermann/page-replay",
+  "branch": "main",
+  "url": "https://kaierikniermann.github.io/page-replay/",
+  "devPort": 5175
+}

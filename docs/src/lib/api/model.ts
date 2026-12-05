@@ -1,5 +1,5 @@
 /**
- * The API reference as pages receive it (built by `#lib/server/api.ts`).
+ * The API reference as pages receive it (built by `reference.server.ts`).
  * HTML fields are rendered at build time from the library's own comments.
  */
 
@@ -36,7 +36,7 @@ export interface ApiEntry {
 }
 
 export interface ApiModule {
-  /** What to import it from: `@appulsauce/page-replay` or a subpath of it. */
+  /** What to import it from: the package's name or a subpath of it. */
   readonly specifier: string;
   readonly entries: readonly ApiEntry[];
 }

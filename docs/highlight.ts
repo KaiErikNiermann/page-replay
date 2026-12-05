@@ -3,7 +3,7 @@
  * in Markdown pages (through mdsvex) and the API reference's signatures.
  *
  * TypeScript and JavaScript go through twoslash, which type-checks each
- * snippet against the real `@appulsauce/page-replay` types and adds hover
+ * snippet against the documented library's real types and adds hover
  * types. A snippet that does not compile fails the build, so every one the
  * site shows is code that works. A preamble the reader does not need goes
  * above a `// ---cut---` line; a block that is deliberately not code (a
@@ -34,6 +34,7 @@ const LANGUAGES = [
   'tsx',
   'bash',
   'json',
+  'markdown',
 ] as const;
 
 type Language = (typeof LANGUAGES)[number] | 'text';
@@ -44,6 +45,7 @@ const ALIASES: Readonly<Partial<Record<string, Language>>> = {
   jsx: 'tsx',
   sh: 'bash',
   shell: 'bash',
+  md: 'markdown',
 };
 
 const isLanguage = (name: string): name is Language =>
@@ -71,7 +73,8 @@ const hub = createTwoslashHub([
       module: ts.ModuleKind.ESNext,
       moduleResolution: ts.ModuleResolutionKind.Bundler,
       lib: ['lib.es2023.d.ts', 'lib.dom.d.ts', 'lib.dom.iterable.d.ts'],
-      // Half the library runs in Node: its snippets import `node:` modules.
+      // Snippets may import `node:` modules; drop this for a browser-only
+      // library.
       types: ['node'],
       strict: true,
       exactOptionalPropertyTypes: true,

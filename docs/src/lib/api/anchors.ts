@@ -2,7 +2,7 @@ import GithubSlugger from 'github-slugger';
 
 const slugger = new GithubSlugger();
 
-/** The fragment id of an interface member: `ReplayOptions-speed`. */
+/** The fragment id of an interface member: `Options-timeout`. */
 export function anchorFor(scope: string, name: string): string {
   slugger.reset();
   return `${scope}${slugger.slug(name)}`;

@@ -13,14 +13,14 @@
 
 import {Lexer, type Token, type Tokens} from 'marked';
 
-import library from '../../../../package.json';
-import type {ApiEntry, ApiReference} from '../api.ts';
+import type {ApiEntry, ApiReference} from '../api/model.ts';
+import {apiReference} from '../api/reference.server.ts';
 import {NAV, type NavPage} from '../nav.ts';
-import {apiReference} from './api.ts';
+import site from '../site.json';
 import {sourceFile, sourceFor} from './sources.ts';
 
 /** Where the site is published; links in the files point there. */
-const SITE = library.homepage;
+const SITE = site.url;
 
 /** An absolute URL for a route of the site, `/` included. */
 const siteUrl = (route: string): string =>
@@ -32,6 +32,9 @@ const SAME_PAGE_LINK = /\]\((#[^)\s]*)\)/g;
 const DEMO_TAG = /^<[A-Z]\w*Demo\b[^>]*\/>$/;
 const NOTE_TAG = /^<\/?Note\b[^>]*>\s*$/;
 const CUT = '// ---cut---\n';
+/** Whether a cut line is left on its own; prose may name it in inline code. */
+const hasCutLine = (text: string): boolean =>
+  text.split('\n').some((line) => line.trim() === CUT.trim());
 
 /**
  * A code fence without its twoslash setup, as plain Markdown. The imports
@@ -87,7 +90,7 @@ function pageText(page: NavPage): string {
     .join('')
     .replaceAll(/\n{3,}/g, '\n\n')
     .trim();
-  if (text.includes('---cut---')) {
+  if (hasCutLine(text)) {
     throw new Error(`${file}: a twoslash cut is left in a nested block`);
   }
   return text;
@@ -127,14 +130,14 @@ function apiText({modules}: ApiReference): string {
   ].join('\n\n');
 }
 
-const TITLE = '# page-replay';
-const SUMMARY = `> ${library.description}`;
+const TITLE = `# ${site.name}`;
+const SUMMARY = `> ${site.description}`;
 const INSTALL =
-  `Install it with \`pnpm add -D ${library.name}\` (or npm, yarn), then ` +
+  `Install it with \`${site.install}\` (or npm, yarn), then ` +
   '`pnpm exec playwright install chromium firefox` for the browsers the ' +
-  `replayer drives. Browser code imports \`${library.name}/recorder\` and ` +
-  `\`${library.name}/perf-hud\`; Node code imports \`${library.name}\`; ` +
-  `the recording types are in \`${library.name}/format\`, usable on both ` +
+  `replayer drives. Browser code imports \`${site.package}/recorder\` and ` +
+  `\`${site.package}/perf-hud\`; Node code imports \`${site.package}\`; ` +
+  `the recording types are in \`${site.package}/format\`, usable on both ` +
   'sides. The package installs a `replay` command.';
 
 /** `/llms.txt`: what the package is, then every page with its summary. */

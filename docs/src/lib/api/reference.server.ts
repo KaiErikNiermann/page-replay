@@ -1,7 +1,7 @@
 /**
  * The API reference, generated from the library itself: TypeDoc's JSON
- * (`pnpm run api`, over the entry points in `typedoc.config.mjs`) for
- * functions, interfaces, constants and type aliases.
+ * (`pnpm run api`, over the entry points in `config.json`) for functions,
+ * interfaces, constants and type aliases.
  *
  * It is read at build time; pages get plain data with HTML already
  * rendered.
@@ -10,11 +10,12 @@
 import {marked} from 'marked';
 import type {JSONOutput} from 'typedoc';
 
-import typedocJson from '../api/typedoc.json';
 import {highlight} from '../../../highlight.ts';
+import {anchorFor} from './anchors.ts';
+import config from './config.json';
+import type {ApiEntry, ApiMember, ApiModule, ApiReference} from './model.ts';
+import typedocJson from './typedoc.json';
 import {signatureText, typeText} from './types.ts';
-import {anchorFor} from '../anchors.ts';
-import type {ApiEntry, ApiMember, ApiModule, ApiReference} from '../api.ts';
 
 const project = typedocJson as unknown as JSONOutput.ProjectReflection;
 
@@ -24,6 +25,7 @@ if (!project.schemaVersion) {
 
 /** TypeDoc reflection kinds this page reads (typedoc's ReflectionKind). */
 const Kind = {
+  Module: 2,
   Variable: 32,
   Function: 64,
   Interface: 256,
@@ -57,15 +59,22 @@ const code = async (source: string) => ({
 });
 
 /**
- * The import specifier each TypeDoc module is published under, in the order
- * the page lists them (the `exports` map of the library's package.json).
+ * The import specifier of each entry point, keyed by its file relative to
+ * the library root, in the order the page lists them.
  */
-const SPECIFIERS: Readonly<Record<string, string>> = {
-  src: '@appulsauce/page-replay',
-  'src/format': '@appulsauce/page-replay/format',
-  'src/recorder': '@appulsauce/page-replay/recorder',
-  'src/perf-hud': '@appulsauce/page-replay/perf-hud',
-};
+const SPECIFIERS: Readonly<Record<string, string>> = config.entries;
+
+/** The specifier a TypeDoc module is published under, from its file. */
+function specifierOf(module: JSONOutput.DeclarationReflection): string {
+  const file = module.sources?.[0]?.fileName ?? '';
+  const specifier = SPECIFIERS[file];
+  if (!specifier) {
+    throw new Error(
+      `no import specifier for ${file || module.name}: add it to src/lib/api/config.json`
+    );
+  }
+  return specifier;
+}
 
 async function interfaceMembers(
   declaration: JSONOutput.DeclarationReflection
@@ -96,7 +105,7 @@ async function entry(
 ): Promise<ApiEntry | undefined> {
   const {name} = declaration;
   const source = declaration.sources?.[0]?.url;
-  // The symbol's own name, case and all: `/api#createRecorder`.
+  // The symbol's own name, case and all: `/api#parseConfig`.
   const base = {name, anchor: name, source: source ?? ''};
 
   switch (declaration.kind) {
@@ -151,22 +160,31 @@ async function entry(
   }
 }
 
+async function moduleOf(
+  specifier: string,
+  declarations: readonly JSONOutput.DeclarationReflection[]
+): Promise<ApiModule> {
+  const entries = await Promise.all(declarations.map((child) => entry(child)));
+  return {
+    specifier,
+    entries: entries.filter((e): e is ApiEntry => e !== undefined),
+  };
+}
+
+/**
+ * One module per entry point. With a single entry point TypeDoc puts the
+ * exports on the project itself rather than in a module.
+ */
 async function modules(): Promise<ApiModule[]> {
-  return Promise.all(
-    (project.children ?? []).map(async (module) => {
-      const specifier = SPECIFIERS[module.name];
-      if (!specifier) {
-        throw new Error(
-          `no import specifier for TypeDoc module ${module.name}`
-        );
-      }
-      const entries = await Promise.all(
-        (module.children ?? []).map((child) => entry(child))
+  const children = project.children ?? [];
+  const [only, ...others] = Object.values(SPECIFIERS);
+  return only !== undefined && others.length === 0
+    ? [await moduleOf(only, children)]
+    : Promise.all(
+        children
+          .filter((child) => child.kind === Kind.Module)
+          .map((module) => moduleOf(specifierOf(module), module.children ?? []))
       );
-      const found = entries.filter((e): e is ApiEntry => e !== undefined);
-      return {specifier, entries: found};
-    })
-  );
 }
 
 async function build(): Promise<ApiReference> {

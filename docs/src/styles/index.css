@@ -14,5 +14,6 @@
 @import './tokens.css';
 @import './base.css';
 @import './layout.css';
+@import './twoslash.css';
 
 @custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));

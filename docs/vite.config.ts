@@ -14,6 +14,7 @@ import {visit} from 'unist-util-visit';
 import {defineConfig} from 'vite';
 
 import {highlight} from './highlight.ts';
+import site from './src/lib/site.json' with {type: 'json'};
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 
@@ -32,7 +33,7 @@ function basePath(): '' | `/${string}` {
 const BASE = basePath();
 
 /**
- * Markdown links are written from the site root (`/docs/guide/search`);
+ * Markdown links are written from the site root (`/docs/quickstart`);
  * this puts the base path in front, so they work when the site is served
  * from a subfolder. The prerender crawl fails the build on any that break.
  */
@@ -79,7 +80,7 @@ const mdsvexOptions: MdsvexOptions = {
 /**
  * mdsvex 0.12 puts a document's frontmatter in `<script context="module">`,
  * which Svelte 5 deprecates and warns about for every page; mdsvex 1.x writes
- * `<script module>` but is a rewrite (see .upstream-issues). This rewrites the
+ * `<script module>` but changes its API (pngwn/MDsveX#857). This rewrites the
  * one tag mdsvex adds, after it runs; drop it with the move to mdsvex 1.
  */
 const moduleScript = (): PreprocessorGroup => ({
@@ -90,11 +91,9 @@ const moduleScript = (): PreprocessorGroup => ({
       : undefined,
 });
 
-// The library is a workspace link that resolves outside this directory; the
-// dev server only serves files under the roots it is told about.
-const linked = [
-  await realpath(path.join(root, 'node_modules/@appulsauce/page-replay')),
-];
+// The library can be a workspace link that resolves outside this directory;
+// the dev server only serves files under the roots it is told about.
+const linked = [await realpath(path.join(root, 'node_modules', site.package))];
 
 export default defineConfig({
   plugins: [
@@ -118,7 +117,7 @@ export default defineConfig({
     }),
   ],
   server: {
-    port: 5175,
+    port: site.devPort,
     fs: {allow: [root, ...linked]},
   },
 });

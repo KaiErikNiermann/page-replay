@@ -1,5 +1,9 @@
 set shell := ["bash", "-eu", "-o", "pipefail", "-c"]
 
+# The docs site's recipes (docs, docs-check, docs-lint-venv, ...), rendered
+# from svelte-docs-template (.copier-answers.docs.yml).
+import 'docs/docs.just'
+
 # The repository on GitHub, named so gh never has to guess it.
 repo := "KaiErikNiermann/page-replay"
 
@@ -12,10 +16,6 @@ default:
 # Install dependencies (frozen lockfile)
 install:
     pnpm install --frozen-lockfile
-
-# Install semgrep into the Poetry venv the semgrep recipes and the docs lint use
-lint-venv:
-    cd docs/.lint && poetry install --no-root
 
 # Download the Chromium and Firefox builds Playwright drives (needed once per Playwright version)
 browsers:
@@ -55,7 +55,7 @@ test-watch:
 replay recording *args: build
     node dist/cli.js "$@"
 
-# The project's own semgrep rules (.semgrep/: replay code never fires synthetic events), with their planted cases
+# The project's own semgrep rules (.semgrep/: replay code never fires synthetic events), with their planted cases; venv from docs-lint-venv
 semgrep:
     EIO_BACKEND=posix poetry -P docs/.lint run semgrep --metrics=off --quiet --error --config .semgrep/replay.yml src
     EIO_BACKEND=posix poetry -P docs/.lint run semgrep --metrics=off --quiet --test --config .semgrep/replay.yml .semgrep/replay.ts
@@ -70,30 +70,10 @@ unused:
     pnpm --dir docs exec svelte-kit sync
     pnpm exec knip
 
-# --- Docs ---
-
-# Serve the docs site with live reload (builds the library first)
-docs: install
-    pnpm --dir docs run dev
-
-# Type-check, lint and build the docs site
-check-docs:
-    pnpm --dir docs run check
-    pnpm --dir docs run lint
-    pnpm --dir docs run build
-
-# Build the docs site as GitHub Pages serves it (under /page-replay)
-docs-build-pages:
-    BASE_PATH=/page-replay pnpm --dir docs run build
-
-# Preview the built docs site
-docs-preview:
-    pnpm --dir docs run preview
-
 # --- Combined ---
 
 # Everything the pre-push hook runs: lint, types, semgrep, duplication, unused code, tests, build, docs
-check: lint typecheck semgrep dup unused test build check-docs
+check: lint typecheck semgrep dup unused test build docs-check
 
 # --- Backlog board ---
 #

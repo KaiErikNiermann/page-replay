@@ -1,0 +1,9 @@
+{
+  "tsconfig": "tsconfig.json",
+  "entries": {
+    "src/index.ts": "@appulsauce/page-replay",
+    "src/format.ts": "@appulsauce/page-replay/format",
+    "src/recorder/index.ts": "@appulsauce/page-replay/recorder",
+    "src/perf-hud/index.ts": "@appulsauce/page-replay/perf-hud"
+  }
+}

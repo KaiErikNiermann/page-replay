@@ -5,6 +5,7 @@
 
   import Icon from './Icon.svelte';
   import NavList from './NavList.svelte';
+  import site from '#lib/site.json';
   import {theme, type ThemeChoice} from '#lib/theme.svelte.ts';
 
   interface Props {
@@ -53,7 +54,7 @@
 <svelte:window onkeydown={closeMenu} />
 
 <header
-  class="sticky top-0 z-10 flex h-(--header-height) items-center gap-3 border-b border-edge bg-surface px-4"
+  class="sticky top-0 z-(--z-header) flex h-(--header-height) items-center gap-3 border-b border-edge bg-surface px-4"
 >
   <button
     bind:this={toggle}
@@ -95,11 +96,11 @@
   <a
     href={resolve('/')}
     class="flex shrink-0 items-center gap-2 font-ui text-base font-semibold whitespace-nowrap text-ink no-underline"
-    aria-label="page-replay"
+    aria-label={site.name}
   >
     <img src={asset('favicon.svg')} alt="" class="size-6" />
     <!-- With the nav in a drawer, the logo alone leaves room for search. -->
-    <span class="hidden @3xl:inline" aria-hidden="true">page-replay</span>
+    <span class="hidden @3xl:inline" aria-hidden="true">{site.name}</span>
   </a>
 
   <button
@@ -127,7 +128,7 @@
   </button>
 
   <a
-    href="https://github.com/KaiErikNiermann/page-replay"
+    href={site.repository}
     class="grid size-8 shrink-0 place-items-center rounded-sm text-ink-dim hover:bg-raised hover:text-ink"
     aria-label="GitHub repository"
     title="GitHub repository"
