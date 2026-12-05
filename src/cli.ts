@@ -8,6 +8,7 @@
 
 /* eslint-disable security/detect-non-literal-fs-filename -- the recording path is the command-line argument */
 import { readFile } from "node:fs/promises";
+import { createRequire } from "node:module";
 import { parseArgs } from "node:util";
 
 import { chromium, firefox } from "playwright";
@@ -17,13 +18,28 @@ import { openRecording, replay } from "./replay/replayer.js";
 import { snapshotsAt } from "./replay/snapshots.js";
 
 const USAGE =
-  "usage: replay RECORDING.json --url BASE [--browser chromium|firefox] [--speed X] [--headed] [--anchor-attribute ATTR] [--error-selector CSS] [--screenshot FILE] [--snapshot-at MS,MS --snapshots DIR]";
+  "usage: replay [--help | --version] | replay RECORDING.json --url BASE [--browser chromium|firefox] [--speed X] [--headed] [--anchor-attribute ATTR] [--error-selector CSS] [--screenshot FILE] [--snapshot-at MS,MS --snapshots DIR]";
 
 /** The recording in a file: a bare one, or the one inside a replay ticket ({ kind: "page-replay", recording }). */
 const recordingIn = (json: unknown): unknown =>
   typeof json === "object" && json !== null && (json as { kind?: unknown }).kind === "page-replay"
     ? (json as { recording?: unknown }).recording
     : json;
+
+/** Prints the usage line or the version when asked; true if it printed one. */
+function printedInfo(flags: { help: boolean; version: boolean }): boolean {
+  if (flags.help) {
+    process.stdout.write(`${USAGE}\n`);
+    return true;
+  }
+  if (flags.version) {
+    // ../package.json from both src/ and dist/: the package's own manifest.
+    const { version } = createRequire(import.meta.url)("../package.json") as { version: string };
+    process.stdout.write(`${version}\n`);
+    return true;
+  }
+  return false;
+}
 
 async function main(): Promise<void> {
   const { values, positionals } = parseArgs({
@@ -39,12 +55,10 @@ async function main(): Promise<void> {
       "snapshot-at": { type: "string" },
       snapshots: { type: "string" },
       help: { type: "boolean", short: "h", default: false },
+      version: { type: "boolean", short: "v", default: false },
     },
   });
-  if (values.help) {
-    process.stdout.write(`${USAGE}\n`);
-    return;
-  }
+  if (printedInfo(values)) return;
   const [file] = positionals;
   if (file === undefined || values.url === undefined) throw new Error(USAGE);
   if (values.browser !== "chromium" && values.browser !== "firefox")

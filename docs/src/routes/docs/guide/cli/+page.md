@@ -27,6 +27,7 @@ pnpm exec replay RECORDING.json --url BASE [options]
 | `--snapshot-at MS,MS,...`   | none       | takes a screenshot and the HTML at these recording times; needs `--snapshots`            |
 | `--snapshots DIR`           | none       | where the snapshots go, as `at-<ms>.png` and `at-<ms>.html`                              |
 | `-h`, `--help`              |            | prints the usage line                                                                    |
+| `-v`, `--version`           |            | prints the package version                                                               |
 
 ## Output
 
