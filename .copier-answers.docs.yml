@@ -1,6 +1,6 @@
 # Answers for the svelte-docs-template; `copier update` reads them. Change
 # an answer with `copier update --data key=value`, never by hand.
-_commit: 9ba2a1c
+_commit: e865ac3
 _src_path: ../svelte-docs-template
 package_name: '@appulsauce/page-replay'
 project_name: page-replay
