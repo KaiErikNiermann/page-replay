@@ -4,3 +4,5 @@ coverage/
 .scratch/
 LOG.md
 .claude/settings.local.json
+docs/build/
+docs/.svelte-kit/

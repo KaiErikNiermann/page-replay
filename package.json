@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "description": "Debugging toolkit for web pages: a performance HUD overlay, a recorder for real user input, and a Playwright replayer that plays it back through the browser's real input path.",
   "license": "MIT",
+  "homepage": "https://kaierikniermann.github.io/page-replay/",
   "type": "module",
   "exports": {
     ".": {
