@@ -7,6 +7,10 @@ updates:
       interval: weekly
       day: monday
     open-pull-requests-limit: 5
+    ignore:
+      # typescript-eslint 8 peers on typescript <6.1.0; drop once it accepts 7.
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
     groups:
       svelte:
         patterns: ["svelte", "svelte-check", "@sveltejs/*"]
