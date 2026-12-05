@@ -11,6 +11,8 @@ name: Publish
 #
 # Runs when a GitHub release is published (`just gh-release NOTES.md`; a
 # draft does not count), or by hand for an existing tag (`just publish`).
+# Either way it runs on the tag, using this file as it was at that tag: the
+# `npm` environment accepts deployments from `v*` tags only.
 # A version already on npm is skipped, unless `validate` is set: then npm
 # stage publish runs anyway, to log in through OIDC and validate a newly set
 # up trusted publisher; npm refuses the version, and the job passes only on
