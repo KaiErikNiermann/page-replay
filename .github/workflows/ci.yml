@@ -65,7 +65,7 @@ jobs:
         with:
           just-version: 1.59.0
       - run: pnpm install --frozen-lockfile
-      - run: pipx install poetry && just docs-lint-venv
+      - run: pipx install poetry==2.3.2 && just docs-lint-venv
       - run: just lint
       - run: just semgrep
       - run: just dup

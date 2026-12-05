@@ -46,7 +46,7 @@ jobs:
           fi
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec playwright install --with-deps chromium firefox
-      - run: pipx install poetry && just docs-lint-venv
+      - run: pipx install poetry==2.3.2 && just docs-lint-venv
       - run: just check
         env:
           BASE_PATH: /${{ github.event.repository.name }}
