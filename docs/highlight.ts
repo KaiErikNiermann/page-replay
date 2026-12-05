@@ -15,7 +15,11 @@ import {fromHtml} from 'hast-util-from-html';
 import {Check, Copy, X} from 'lucide-static';
 import {marked} from 'marked';
 import {createHighlighter, type Highlighter} from 'shiki';
-import {transformerTwoslash} from '@shikijs/twoslash';
+import {
+  createTwoslashHub,
+  transformerTwoslashHub,
+  typescript,
+} from '@appulsauce/twoslash-hub';
 import ts from 'typescript';
 
 const THEMES = {light: 'github-light', dark: 'github-dark'} as const;
@@ -59,24 +63,9 @@ function markdownNodes(html: string): ElementContent[] {
   );
 }
 
-const twoslash = transformerTwoslash({
-  // The transformer compares these after its own alias map, which turns
-  // `typescript` into `ts`; listing shiki's full names matched nothing and
-  // silently skipped every block.
-  langs: ['ts', 'js'],
-  langAlias: {typescript: 'ts', javascript: 'js'},
-  explicitTrigger: false,
-  // A snippet that does not type-check is a bug in the docs: fail the build.
-  // `notwoslash` in a fence's meta skips the check (its default trigger).
-  throws: true,
-  // Doc comments are Markdown; without these the popups show it raw.
-  rendererRich: {
-    renderMarkdown: (markdown) =>
-      markdownNodes(marked.parse(markdown, {async: false, gfm: true})),
-    renderMarkdownInline: (markdown) =>
-      markdownNodes(marked.parseInline(markdown, {async: false})),
-  },
-  twoslashOptions: {
+// Only the TypeScript backend for now: the site's blocks are TS and JS.
+const hub = createTwoslashHub([
+  typescript({
     compilerOptions: {
       target: ts.ScriptTarget.ES2023,
       module: ts.ModuleKind.ESNext,
@@ -91,6 +80,22 @@ const twoslash = transformerTwoslash({
       allowImportingTsExtensions: true,
       noEmit: true,
     },
+  }),
+]);
+
+// The hub maps `typescript` and `javascript` fences to its `ts` and `js`.
+// No file cache: its key does not cover the library types a snippet imports.
+const twoslash = transformerTwoslashHub(hub, {
+  explicitTrigger: false,
+  // A snippet that does not type-check is a bug in the docs: fail the build.
+  // `notwoslash` in a fence's meta skips the check (its default trigger).
+  throws: true,
+  // Doc comments are Markdown; without these the popups show it raw.
+  rendererRich: {
+    renderMarkdown: (markdown) =>
+      markdownNodes(marked.parse(markdown, {async: false, gfm: true})),
+    renderMarkdownInline: (markdown) =>
+      markdownNodes(marked.parseInline(markdown, {async: false})),
   },
 });
 

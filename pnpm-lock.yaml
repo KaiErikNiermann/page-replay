@@ -61,6 +61,9 @@ importers:
         specifier: workspace:*
         version: link:..
     devDependencies:
+      '@appulsauce/twoslash-hub':
+        specifier: file:vendor/appulsauce-twoslash-hub-0.1.0.tgz
+        version: file:docs/vendor/appulsauce-twoslash-hub-0.1.0.tgz(shiki@4.6.0)(svelte@5.60.2(@typescript-eslint/types@8.74.0))(typescript@6.0.3)
       '@eslint/css':
         specifier: ^2.0.1
         version: 2.0.1
@@ -192,6 +195,20 @@ importers:
         version: 8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)
 
 packages:
+
+  '@appulsauce/twoslash-hub@file:docs/vendor/appulsauce-twoslash-hub-0.1.0.tgz':
+    resolution: {integrity: sha512-d6uJmMzEIwK0VRPpHEJmm7rGWubrhLBiESnuH7RK+Z7IWf1B/L4iKbN/LPxDv8cAWP0NygmTW3FVDE7WQMG4wQ==, tarball: file:docs/vendor/appulsauce-twoslash-hub-0.1.0.tgz}
+    version: 0.1.0
+    peerDependencies:
+      shiki: ^4.6.0
+      svelte: '>=5'
+      twoslash-svelte: ^0.3.9
+      typescript: ^5.5.0 || ^6.0.0
+    peerDependenciesMeta:
+      svelte:
+        optional: true
+      twoslash-svelte:
+        optional: true
 
   '@cacheable/memory@2.2.0':
     resolution: {integrity: sha512-CTLKqLItRCEixEAewD3/j9DB3/o96gpTPD4eJ1v+DGOlxZRZncRQkGYqqnAGCscYd6RNeXfGeiuCphsPtqyIfQ==}
@@ -2892,6 +2909,18 @@ packages:
     resolution: {integrity: sha512-bXE4cR/kVZhKZX/RjPEflHaKVhUVl85noU3v6b8apfQEc1x4A+zBxjZ4lN8LqGd6WZ3dl98pY4o717VFmoPp+A==}
 
 snapshots:
+
+  '@appulsauce/twoslash-hub@file:docs/vendor/appulsauce-twoslash-hub-0.1.0.tgz(shiki@4.6.0)(svelte@5.60.2(@typescript-eslint/types@8.74.0))(typescript@6.0.3)':
+    dependencies:
+      '@shikijs/twoslash': 4.6.0(typescript@6.0.3)
+      shiki: 4.6.0
+      twoslash: 0.3.9(typescript@6.0.3)
+      twoslash-protocol: 0.3.9
+      typescript: 6.0.3
+    optionalDependencies:
+      svelte: 5.60.2(@typescript-eslint/types@8.74.0)
+    transitivePeerDependencies:
+      - supports-color
 
   '@cacheable/memory@2.2.0':
     dependencies:
