@@ -1,5 +1,7 @@
 # page-replay
 
+[![npm](https://img.shields.io/npm/v/@appulsauce/page-replay)](https://www.npmjs.com/package/@appulsauce/page-replay) [![CI](https://github.com/KaiErikNiermann/page-replay/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/KaiErikNiermann/page-replay/actions/workflows/ci.yml) [![docs](https://img.shields.io/badge/docs-online-blue)](https://kaierikniermann.github.io/page-replay/)
+
 A debugging toolkit for web pages that does not know which page it is debugging: a performance HUD overlay, a recorder that captures a person's real input, and a Node replayer that plays a recording back into a fresh browser through Playwright's real input path.
 
 Documentation: https://kaierikniermann.github.io/page-replay/ (also as [llms.txt](https://kaierikniermann.github.io/page-replay/llms.txt)).
