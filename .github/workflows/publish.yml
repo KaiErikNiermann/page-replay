@@ -1,0 +1,101 @@
+name: Publish
+
+# Publishes to npm through trusted publishing (OIDC): npm trusts this
+# workflow file in the `npm` environment, so no token is stored anywhere,
+# and the package gets a provenance attestation.
+#
+# Runs when a GitHub release is published (`just gh-release NOTES.md`; a
+# draft does not count), or by hand for an existing tag (`just publish`).
+# A version already on npm is skipped, unless `validate` is set: then npm
+# publish runs anyway, logs in through OIDC, and npm rejects the upload. That
+# login is what validates a newly set up trusted publisher, and the job passes
+# only when npm's answer shows the login worked.
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Tag to publish, e.g. v0.1.0
+        required: true
+      validate:
+        description: Run npm publish even if the version is on npm, to validate trusted publishing
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+      VALIDATE: ${{ inputs.validate || false }}
+    steps:
+      # Only a version tag, and only as a tag: a branch named like one is
+      # never checked out.
+      - name: Check the tag names a version
+        run: |
+          if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::$TAG is not a version tag (vX.Y.Z)"
+            exit 1
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ env.TAG }}
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          # No dependency cache when publishing, so a poisoned cache cannot
+          # reach the published tarball.
+          package-manager-cache: false
+          registry-url: https://registry.npmjs.org
+      - name: Check npm can do trusted publishing (11.5.1 or later)
+        run: |
+          npm --version
+          node -e 'const [a,b,c]=process.argv[1].split(".").map(Number); process.exit(a>11||(a===11&&(b>5||(b===5&&c>=1)))?0:1)' "$(npm --version)" \
+            || { echo "::error::npm $(npm --version) is older than 11.5.1"; exit 1; }
+      - name: Check the tag matches the package version
+        run: |
+          version=$(node -p "require('./package.json').version")
+          if [ "$TAG" != "v$version" ]; then
+            echo "::error::tag $TAG does not match package.json version $version"
+            exit 1
+          fi
+      - run: pnpm install --frozen-lockfile
+      # prepublishOnly clears dist/ and builds. npm, not pnpm, publishes: it
+      # is npm that speaks OIDC to the registry.
+      - name: Publish
+        run: |
+          name=$(node -p "require('./package.json').name")
+          version=$(node -p "require('./package.json').version")
+          tag=latest
+          if [[ "$version" == *-* ]]; then tag=next; fi
+          if npm view "$name@$version" version >/dev/null 2>&1; then
+            if [ "$VALIDATE" != "true" ]; then
+              echo "::notice::$name@$version is already on npm; nothing to publish"
+              exit 0
+            fi
+            set +e
+            npm publish --tag "$tag" 2>&1 | tee publish.log
+            set -e
+            if grep -q "cannot publish over the previously published versions" publish.log; then
+              echo "::notice::npm logged in through OIDC and refused $version as already published: trusted publishing validated"
+              exit 0
+            fi
+            echo "::error::npm did not answer as a logged-in publisher would; see the log above"
+            exit 1
+          fi
+          npm publish --tag "$tag"

@@ -254,3 +254,32 @@ rerun version:
 # Show what an npm publish would upload, uploading nothing
 publish-dry:
     pnpm publish --dry-run --no-git-checks
+
+# Run the npm Publish workflow for an existing tag (default: the current version)
+publish tag="":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    tag="{{ tag }}"
+    tag="${tag:-v$(just _version)}"
+    gh workflow run publish.yml -R {{ repo }} -f tag="$tag"
+    echo "Started the Publish workflow for $tag: gh run list -R {{ repo }} --workflow publish.yml"
+
+# Validate a new npm trusted publisher: npm publish an existing version, which npm refuses after logging in
+publish-validate tag="":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    tag="{{ tag }}"
+    tag="${tag:-v$(just _version)}"
+    gh workflow run publish.yml -R {{ repo }} -f tag="$tag" -f validate=true
+    echo "Started the Publish workflow for $tag in validate mode"
+
+# Publish from this machine instead of CI, for a package's first version (npm login first)
+publish-local:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    version=$(just _version)
+    if ! git rev-parse -q --verify "refs/tags/v$version" >/dev/null; then
+      echo "error: no tag v$version; run just release first" >&2
+      exit 1
+    fi
+    npm publish
