@@ -57,7 +57,27 @@ semgrep:
 dup:
     pnpm exec jscpd --config .jscpd.json --silent
 
+# --- Docs ---
+
+# Serve the docs site with live reload (builds the library first)
+docs: install
+    pnpm --dir docs run dev
+
+# Type-check, lint and build the docs site
+check-docs:
+    pnpm --dir docs run check
+    pnpm --dir docs run lint
+    pnpm --dir docs run build
+
+# Build the docs site as GitHub Pages serves it (under /page-replay)
+docs-build-pages:
+    BASE_PATH=/page-replay pnpm --dir docs run build
+
+# Preview the built docs site
+docs-preview:
+    pnpm --dir docs run preview
+
 # --- Combined ---
 
-# Everything the pre-push hook runs: lint, types, semgrep, duplication, tests, build
-check: lint typecheck semgrep dup test build
+# Everything the pre-push hook runs: lint, types, semgrep, duplication, tests, build, docs
+check: lint typecheck semgrep dup test build check-docs
