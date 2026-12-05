@@ -4,19 +4,16 @@
  * menu tree (section, page, heading or API group, symbol).
  */
 
-export const ENTRY_KINDS = [
-  'section',
-  'page',
-  'heading',
-  'group',
-  'function',
-  'const',
-  'interface',
-  'type',
-  'member',
-] as const;
-
-export type EntryKind = (typeof ENTRY_KINDS)[number];
+export type EntryKind =
+  | 'section'
+  | 'page'
+  | 'heading'
+  | 'group'
+  | 'function'
+  | 'const'
+  | 'interface'
+  | 'type'
+  | 'member';
 
 export interface SearchEntry {
   /** Unique; also what the palette's breadcrumbs show for a menu. */

@@ -9,7 +9,7 @@ import MiniSearch from 'minisearch';
 import type {EntryKind, SearchEntry} from './entries.ts';
 
 /** The most results the palette lists. */
-export const MAX_RESULTS = 12;
+const MAX_RESULTS = 12;
 
 /** What the palette lists before anything is typed: the pages themselves. */
 const START_KINDS: ReadonlySet<SearchEntry['kind']> = new Set(['page']);
