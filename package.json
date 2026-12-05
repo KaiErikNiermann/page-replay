@@ -74,5 +74,13 @@
     "onlyBuiltDependencies": [
       "esbuild"
     ]
+  },
+  "packageManager": "pnpm@10.32.1",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/KaiErikNiermann/page-replay.git"
+  },
+  "bugs": {
+    "url": "https://github.com/KaiErikNiermann/page-replay/issues"
   }
 }
