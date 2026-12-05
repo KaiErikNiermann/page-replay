@@ -113,6 +113,10 @@
     --z-header: 10;
     --z-popup: 15;
     --popup-max: min(40rem, 100vi - 1rem);
+
+    /* A popup taller than this scrolls, so its end stays reachable on a
+       short screen. */
+    --popup-max-block: min(28rem, 100vb - 4rem);
   }
 
   :root[data-theme='dark'] {

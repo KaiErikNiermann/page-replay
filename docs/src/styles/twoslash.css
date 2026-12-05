@@ -44,10 +44,15 @@
     display: none;
   }
 
+  /* A long doc comment scrolls inside the popup rather than running off
+     the bottom of the screen. Its lines wrap, so `auto` on both axes
+     scrolls it only vertically. */
   .twoslash-floating .twoslash-popup-container {
     position: static;
     opacity: 1;
     max-inline-size: 100%;
+    max-block-size: var(--popup-max-block);
+    overflow: auto;
     transform: none;
     pointer-events: auto;
   }
@@ -72,6 +77,14 @@
     font-family: var(--font-body);
     font-size: var(--text-sm);
     line-height: var(--text-sm--line-height);
+  }
+
+  /* Code in a doc comment scrolls sideways in its own box, as on the
+     pages, instead of running out of the popup. A <pre> has no height
+     limit, so `auto` on both axes means sideways. Popup docs only ever
+     show in the floating layer. */
+  .twoslash-popup-docs pre {
+    overflow: auto;
   }
 
   .twoslash-floating code {

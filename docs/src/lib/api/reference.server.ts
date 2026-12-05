@@ -7,7 +7,7 @@
  * rendered.
  */
 
-import {marked} from 'marked';
+import {marked, type Tokens} from 'marked';
 import type {JSONOutput} from 'typedoc';
 
 import {highlight} from '../../../highlight.ts';
@@ -32,20 +32,46 @@ const Kind = {
   TypeAlias: 2_097_152,
 } as const;
 
-const markdown = (text: string | undefined): string =>
-  text ? marked.parse(text, {async: false, gfm: true}) : '';
+/**
+ * Markdown as HTML. Fenced code is highlighted like the pages' blocks, in a
+ * box that scrolls sideways, but not type-checked: examples in doc
+ * comments are often sketches (`command({ ... })`).
+ */
+async function markdown(text: string): Promise<string> {
+  if (!text) return '';
+  const tokens = marked.lexer(text, {gfm: true});
+  const blocks: Tokens.Code[] = [];
+  marked.walkTokens(tokens, (token) => {
+    if (token.type === 'code') blocks.push(token as Tokens.Code);
+  });
+  const html = await Promise.all(
+    blocks.map((block) =>
+      highlight(block.text, block.lang, {meta: 'notwoslash'})
+    )
+  );
+  for (const [index, block] of blocks.entries()) {
+    // Rendered as it is: the highlighted block replaces the fence.
+    Object.assign(block, {
+      type: 'html',
+      block: true,
+      pre: false,
+      text: html[index],
+    });
+  }
+  return marked.parser(tokens, {async: false, gfm: true});
+}
 
 const commentText = (comment: JSONOutput.Comment | undefined): string =>
   (comment?.summary ?? []).map((part) => part.text).join('');
 
 /** Markdown as both fields an entry carries: rendered and as written. */
-const prose = (source: string) => ({
-  description: markdown(source),
+const prose = async (source: string) => ({
+  description: await markdown(source),
   descriptionSource: source,
 });
 
 /** A TypeDoc comment's summary, then any `@example` blocks, as prose. */
-function commentProse(comment: JSONOutput.Comment | undefined) {
+async function commentProse(comment: JSONOutput.Comment | undefined) {
   const examples = (comment?.blockTags ?? [])
     .filter((tag) => tag.tag === '@example')
     .map((tag) => tag.content.map((part) => part.text).join(''));
@@ -94,7 +120,7 @@ async function interfaceMembers(
             ? `${child.name}${optional}${signatureText(method, ': ')}`
             : `${readonly}${child.name}${optional}: ${type}`
         )),
-        ...commentProse(method?.comment ?? child.comment),
+        ...(await commentProse(method?.comment ?? child.comment)),
       };
     })
   );
@@ -116,7 +142,7 @@ async function entry(
         ...base,
         kind: 'function',
         ...(await code(`function ${name}${signatureText(signature, ': ')}`)),
-        ...commentProse(signature.comment),
+        ...(await commentProse(signature.comment)),
         members: [],
       };
     }
@@ -126,7 +152,7 @@ async function entry(
         ...base,
         kind: 'const',
         ...(await code(`const ${name}: ${type}`)),
-        ...commentProse(declaration.comment),
+        ...(await commentProse(declaration.comment)),
         members: [],
       };
     }
@@ -140,7 +166,7 @@ async function entry(
         ...base,
         kind: 'interface',
         ...(await code(`interface ${name}${generics}`)),
-        ...commentProse(declaration.comment),
+        ...(await commentProse(declaration.comment)),
         members: await interfaceMembers(declaration),
       };
     }
@@ -150,7 +176,7 @@ async function entry(
         ...base,
         kind: 'type',
         ...(await code(`type ${name} = ${type}`)),
-        ...commentProse(declaration.comment),
+        ...(await commentProse(declaration.comment)),
         members: [],
       };
     }
