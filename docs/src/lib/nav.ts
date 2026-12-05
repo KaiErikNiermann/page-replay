@@ -38,6 +38,12 @@ export const NAV: readonly NavSection[] = [
         summary:
           'Record a session, save it to disk, and replay it into a fresh browser.',
       },
+      {
+        title: 'How it compares',
+        path: '/docs/comparison',
+        summary:
+          "Next to Chrome's Recorder, Playwright codegen, Selenium IDE, rrweb and Replay.",
+      },
     ],
   },
   {
