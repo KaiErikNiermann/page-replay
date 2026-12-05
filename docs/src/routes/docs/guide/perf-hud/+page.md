@@ -5,6 +5,7 @@ description: A frame-time overlay for any page, with the app's own work per fram
 
 <script lang="ts">
   import Note from '#lib/components/Note.svelte';
+  import PerfHudDemo from '#lib/components/PerfHudDemo.svelte';
 </script>
 
 # Performance HUD
@@ -22,6 +23,12 @@ and the stylesheet, from CSS or through the bundler:
 ```css
 @import '@appulsauce/page-replay/perf-hud.css';
 ```
+
+## Try it
+
+This is the library's own overlay, running in this page. It is kept inside the box below rather than over the page; [Styling](#styling) says how.
+
+<PerfHudDemo />
 
 ## Showing and hiding it
 
@@ -109,4 +116,4 @@ attachPerfHud({
 }
 ```
 
-The overlay is fixed over the viewport's top-start corner and takes no pointer input. It has `z-index: 1`; to keep it above the page's own stacking contexts, give the page's root `isolation: isolate` or append the overlay outside it (`parent`), rather than raising `--hud-z`.
+The overlay is fixed over the viewport's top-start corner and takes no pointer input. Inside an element with `contain: layout` (or `paint`), it is fixed to that element instead, which is how the demo above keeps it in its box. It has `z-index: 1`; to keep it above the page's own stacking contexts, give the page's root `isolation: isolate` or append the overlay outside it (`parent`), rather than raising `--hud-z`.

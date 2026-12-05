@@ -89,6 +89,11 @@
     --shell-max: 84rem;
     --card-min: 16rem;
 
+    /* The perf HUD demo: tall enough for the overlay over the dot's track. */
+    --hud-stage-height: 18rem;
+    --hud-output-width: 3.5rem;
+    --hud-demo-width: 19rem;
+
     --palette-width: min(36rem, 100vw - 2rem);
     --palette-top: 12vh;
     --palette-blur: 4px;
