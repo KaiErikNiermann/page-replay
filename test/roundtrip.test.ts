@@ -18,9 +18,10 @@ import fc from "fast-check";
 import { chromium, firefox, type Browser, type BrowserType, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import type { RecEventType, Recording } from "../src/format.js";
-import { openRecording, replay, type ReplayResult } from "../src/replay/replayer.js";
-import { type FixtureServer, serveFixtures, settled, startRecorder, stopRecorder } from "./harness.js";
+import type { Recording } from "../src/format.js";
+import type { ReplayResult } from "../src/replay/replayer.js";
+import { type FixtureServer, serveFixtures, startRecorder, stopRecorder } from "./harness.js";
+import { captureMismatch, replayMismatches, replayWitness, type WitnessState, witnessOf } from "./witness.js";
 
 const OUT = path.resolve(import.meta.dirname, "..", ".scratch", "roundtrip");
 const RUNS = Number(process.env["ROUNDTRIP_RUNS"] ?? 3);
@@ -29,22 +30,6 @@ const PATH = process.env["ROUNDTRIP_PATH"];
 const MAX_ACTIONS = 14;
 /** Time for a smooth scroll a wheel started to finish before the next action. */
 const WHEEL_SETTLE_MS = 400;
-
-interface WitnessState {
-  readonly log: readonly string[];
-  readonly untrusted: number;
-  readonly count: number;
-  readonly checked: boolean;
-  readonly area: string;
-  readonly areaSelection: readonly [number, number];
-  readonly editor: string;
-  readonly outerTop: number;
-  readonly innerTop: number;
-  readonly windowY: number;
-  readonly viewport: readonly [number, number];
-  readonly focus: string;
-  readonly drags: readonly unknown[];
-}
 
 const TARGETS = ["btn", "check", "area", "editor", "outer", "inner", "pad"] as const;
 type Target = (typeof TARGETS)[number];
@@ -166,34 +151,6 @@ async function perform(page: Page, a: Action): Promise<void> {
   }
 }
 
-const witnessOf = (page: Page): Promise<WitnessState> =>
-  settled(page, () => page.evaluate(() => (Reflect.get(globalThis, "witnessState") as () => WitnessState)()));
-
-/**
- * The page's own events and the recording's events they must appear as. Text input counts only
- * as an InputEvent: the plain `input` Event of a checkbox is the click's doing, not recorded.
- */
-const CAPTURED: readonly (readonly [string, RecEventType])[] = [
-  ["pointerdown", "down"],
-  ["pointerup", "up"],
-  ["pointercancel", "cancel"],
-  ["keydown", "keydown"],
-  ["keyup", "keyup"],
-  ["beforeinput", "beforeinput"],
-  ["input", "input"],
-];
-
-/** How many events of each captured kind the page saw and the recording holds. */
-function captureCounts(log: readonly string[], recording: Recording): { page: Record<string, number>; recording: Record<string, number> } {
-  const page: Record<string, number> = {};
-  const recorded: Record<string, number> = {};
-  for (const [pageType, recType] of CAPTURED) {
-    page[recType] = log.filter((line) => line.startsWith(`${pageType} `) && !line.endsWith(" (Event)")).length;
-    recorded[recType] = recording.events.filter((e) => e.type === recType).length;
-  }
-  return { page, recording: recorded };
-}
-
 interface Run {
   readonly actions: readonly Action[];
   recording?: Recording;
@@ -214,19 +171,12 @@ async function roundTrip(browser: Browser, baseUrl: string, run: Run): Promise<v
   } finally {
     await context.close();
   }
-  const counts = captureCounts(run.live.log, run.recording);
-  expect(counts.recording, "capture: recorded events by kind").toEqual(counts.page);
-
-  const opened = await openRecording(browser, run.recording, { baseUrl });
-  try {
-    run.result = await replay(opened.page, run.recording, { tailMs: 300 });
-    run.replayed = await witnessOf(opened.page);
-  } finally {
-    await opened.context.close();
-  }
-  expect(run.replayed.untrusted, "replay: untrusted events").toBe(0);
-  expect(run.replayed.log, "replay: event log").toEqual(run.live.log);
-  expect(run.replayed, "replay: end state").toEqual(run.live);
+  const capture = captureMismatch(run.live, run.recording);
+  expect(capture?.actual, "capture: recorded events by kind").toEqual(capture?.expected);
+  const replayed = await replayWitness(browser, baseUrl, run.recording);
+  run.result = replayed.result;
+  run.replayed = replayed.replayed;
+  for (const m of replayMismatches(run.live, run.replayed)) expect(m.actual, `replay: ${m.check}`).toEqual(m.expected);
 }
 
 describe.each([
