@@ -243,6 +243,8 @@ export function createRecorder(options: RecorderOptions = {}): Recorder {
 
   /** The last recorded press of a mouse or pen, the template for a native drag's moves. */
   let lastPress: PointerRecEvent | undefined;
+  /** Where in `events` the last mouse or pen press is, for its `mousedown` to add the click count. */
+  let pressIndex = -1;
   /** The native drag in progress: its press and the last position recorded for it. */
   let nativeDrag: { press: PointerRecEvent; x: number; y: number } | undefined;
 
@@ -272,7 +274,23 @@ export function createRecorder(options: RecorderOptions = {}): Recorder {
       ...(target !== undefined && { target }),
     };
     push(event);
-    if (type === "down") lastPress = e.pointerType === "touch" ? undefined : event;
+    if (type !== "down") return;
+    lastPress = e.pointerType === "touch" ? undefined : event;
+    pressIndex = lastPress ? events.length - 1 : -1;
+  };
+
+  /*
+   * The browser counts a double click from its own settings (the OS double-click time and
+   * distance), which a replay cannot read: mousedown's `detail` says what it counted, so the press
+   * keeps it. The mousedown follows its pointerdown, and does not come at all when the page
+   * cancelled the pointerdown.
+   */
+  const onMouseDown = (e: MouseEvent): void => {
+    const i = pressIndex;
+    pressIndex = -1;
+    const press = events[i];
+    if (press?.type !== "down" || e.detail < 1) return;
+    events[i] = { ...press, clicks: e.detail };
   };
 
   /*
@@ -432,6 +450,7 @@ export function createRecorder(options: RecorderOptions = {}): Recorder {
     );
     for (const type of ["move", "down", "up", "cancel"] as const)
       addEventListener(`pointer${type}`, onPointer(type), opts);
+    addEventListener("mousedown", onMouseDown, opts);
     addEventListener("dragstart", onDragStart, opts);
     addEventListener("dragover", onDragOver, opts);
     addEventListener("dragend", onDragEnd, opts);
@@ -458,6 +477,7 @@ export function createRecorder(options: RecorderOptions = {}): Recorder {
       events = [];
       drivingKey = undefined;
       lastPress = undefined;
+      pressIndex = -1;
       nativeDrag = undefined;
       offsets = new Map([["window", { x: scrollX, y: scrollY }]]);
       t0 = performance.now();

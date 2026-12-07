@@ -18,7 +18,7 @@ import fc from "fast-check";
 import { chromium, firefox, type Browser, type BrowserType, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import type { Recording } from "../src/format.js";
+import { isPointerEvent, type Recording } from "../src/format.js";
 import type { ReplayResult } from "../src/replay/replayer.js";
 import { type FixtureServer, serveFixtures, startRecorder, stopRecorder } from "./harness.js";
 import { captureMismatch, replayMismatches, replayWitness, type WitnessState, witnessOf } from "./witness.js";
@@ -159,6 +159,10 @@ interface Run {
   result?: ReplayResult;
 }
 
+/** The click count the recording gives each press. */
+const pressClicks = (run: Run): (number | undefined)[] =>
+  (run.recording?.events ?? []).filter(isPointerEvent).filter((e) => e.type === "down").map((e) => e.clicks);
+
 async function roundTrip(browser: Browser, baseUrl: string, run: Run): Promise<void> {
   const context = await browser.newContext({ viewport: { width: 800, height: 600 }, deviceScaleFactor: 1 });
   try {
@@ -207,6 +211,22 @@ describe.each([
     };
     await roundTrip(browser, server.baseUrl, run);
     expect(run.live?.log).toEqual(expect.arrayContaining([expect.stringMatching(/^dragend /), "keydown body a KeyA"]));
+  }, 60_000);
+
+  it("replays two quick single clicks as the browser counted them", async () => {
+    // Found by the Bombadil explorer: input that says each press is a first click gets no
+    // dblclick, however close the presses; the replay counted them by time and distance instead.
+    const click = { kind: "click", target: "btn", fx: 0.5, fy: 0.5 } as const;
+    const run: Run = { actions: [click, click] };
+    await roundTrip(browser, server.baseUrl, run);
+    expect(pressClicks(run)).toEqual([1, 1]);
+    expect(run.live?.log.filter((l) => l.startsWith("dblclick"))).toEqual([]);
+  }, 60_000);
+
+  it("replays a double click", async () => {
+    const run: Run = { actions: [{ kind: "dblclick", target: "btn", fx: 0.5, fy: 0.5 }] };
+    await roundTrip(browser, server.baseUrl, run);
+    expect(pressClicks(run)).toEqual([1, 2]);
   }, 60_000);
 
   it(

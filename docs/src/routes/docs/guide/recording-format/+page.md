@@ -46,7 +46,7 @@ Every event has `t`, milliseconds since the start, and `type`.
 
 | `type`                                  | Fields                                                                                                 |
 | --------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| `move`, `down`, `up`, `cancel`          | `x`, `y`, `button`, `buttons`, `pointerId`, `pointerType`, `isPrimary`, `pressure`, `width`, `height`; optional `note` and `target` |
+| `move`, `down`, `up`, `cancel`          | `x`, `y`, `button`, `buttons`, `pointerId`, `pointerType`, `isPrimary`, `pressure`, `width`, `height`; optional `note`, `target` and `clicks` |
 | `wheel`                                 | `x`, `y`, `dx`, `dy` (pixels)                                                                          |
 | `scroll`                                | `target` (`window` or a selector path), `x`, `y`                                                       |
 | `resize`                                | `w`, `h`                                                                                               |
@@ -56,7 +56,7 @@ Every event has `t`, milliseconds since the start, and `type`.
 | `compositionstart`, `compositionupdate`, `compositionend` | `data`                                                               |
 | `error`                                 | `source` (`window`, `unhandledrejection`, `console` or `element`), `message`                           |
 
-A press's `target` is `{anchor, dx, dy, w, h}`: the name the recorder's `anchor` option gave the element, the press's offset from the element's top left corner, and the element's size, all in CSS px. `keyCode` 229 marks a key an IME consumed. `viaKey` is true when a real key press is behind the input, so replaying that key produces it again.
+A press's `target` is `{anchor, dx, dy, w, h}`: the name the recorder's `anchor` option gave the element, the press's offset from the element's top left corner, and the element's size, all in CSS px. A mouse or pen `down` has `clicks`, its place in a click series as the browser counted it (`mousedown`'s `detail`: 2 for the second press of a double click), unless the page cancelled the press's mouse events. `keyCode` 229 marks a key an IME consumed. `viaKey` is true when a real key press is behind the input, so replaying that key produces it again.
 
 Selector paths are an element's `#id` when it has one, otherwise a chain of `tag:nth-child(n)` up to the nearest ancestor with an id.
 
@@ -80,6 +80,6 @@ It checks the version, every header field's type, and each event's type, fields 
 
 ## Versions
 
-`RECORDING_VERSION` is 1. It changes only when the shape changes incompatibly. Optional additions, such as a press's `target` and `error` events, keep the version: recordings without them are still version 1 and parse as before. A parser from before those additions rejects a recording that uses them, since it does not know the event type.
+`RECORDING_VERSION` is 1. It changes only when the shape changes incompatibly. Optional additions, such as a press's `target` and `clicks` and `error` events, keep the version: recordings without them are still version 1 and parse as before. A parser from before those additions rejects a recording that uses them, since it does not know the event type.
 
 The command line also accepts a recording wrapped in a replay ticket, `{"kind": "page-replay", "recording": {...}}`, and replays the recording inside it.

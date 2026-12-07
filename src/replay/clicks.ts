@@ -3,6 +3,9 @@
  * (CDP Input, Juggler) only counts as one when each press says its place in the series; the browser
  * does not count presses on its own, so a replay that sends every press as a first click fires no
  * dblclick, and a page that opens an editor on a double click opens nothing.
+ *
+ * A recorded press carries the browser's own count (`clicks`), which the replay sends instead;
+ * this counter is the fallback for presses without one.
  */
 
 /** How long after one press the next still continues the series: the common OS double-click time. */

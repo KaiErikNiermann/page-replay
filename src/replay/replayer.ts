@@ -348,7 +348,9 @@ class Replayer {
     }
     await this.moveTo(e.x, e.y, e.type === "move");
     if (e.type === "down") {
-      this.clickCount = this.clicks.press(recorded);
+      // The browser's own count when the recording has it; the counter keeps its series either way.
+      const counted = this.clicks.press(recorded);
+      this.clickCount = recorded.clicks ?? counted;
       await this.page.mouse.down({ button: buttonOf(e.button), clickCount: this.clickCount });
     } else if (e.type === "up") await this.page.mouse.up({ button: buttonOf(e.button), clickCount: this.clickCount });
   }

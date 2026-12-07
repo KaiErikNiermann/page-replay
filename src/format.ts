@@ -47,6 +47,12 @@ export interface PointerRecEvent extends Timed {
   readonly note?: string;
   /** The anchored element a press (`down`, `up`) landed on, from the recorder's `anchor` option. */
   readonly target?: PressTarget;
+  /**
+   * A mouse or pen press's place in its click series as the browser counted it (`mousedown`'s
+   * `detail`: 2 for the second press of a double click). Absent when the page cancelled the
+   * press's mouse events; a replay then counts the series itself.
+   */
+  readonly clicks?: number;
 }
 
 export interface WheelRecEvent extends Timed {
@@ -243,6 +249,10 @@ function checkEvent(e: unknown, i: number, previousT: number): number {
   if (target !== undefined && isPointerType(e["type"])) {
     if (!isRecord(target)) throw new TypeError(`${where}: "target" must be an object`);
     checkFields(`${where}.target`, target, TARGET_FIELDS);
+  }
+  const clicks = e["clicks"];
+  if (clicks !== undefined && !(Number.isSafeInteger(clicks) && Number(clicks) >= 1)) {
+    throw new TypeError(`${where}: "clicks" must be a whole number of at least 1`);
   }
   return t;
 }
