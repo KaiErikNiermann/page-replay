@@ -217,9 +217,33 @@ export function createRecorder(options: RecorderOptions = {}): Recorder {
     events.push(event);
   };
 
+  /** The last recorded offset of each scrolled target; elements start at 0. */
+  let offsets = new Map<string, { x: number; y: number }>();
+  /** Records a scroll of `target` to (x, y) unless that is where it was last recorded. */
+  const scrolled = (target: string, x: number, y: number): void => {
+    const last = offsets.get(target) ?? { x: 0, y: 0 };
+    if (last.x === x && last.y === y) return;
+    offsets.set(target, { x, y });
+    push({ t: now(), type: "scroll", target, x, y });
+  };
+  /**
+   * Records the scroll offsets of the window and of `el`'s ancestors where they moved since
+   * their last scroll event. Browsers fire scroll events at the next frame, so a press or key can
+   * arrive between a scroll and its event; without this the recording would place it at the old
+   * offset. The replayer sets these offsets again before it plays the input.
+   */
+  const catchUpScroll = (el: Element | null): void => {
+    for (let node = el?.parentElement; node && node !== document.documentElement; node = node.parentElement) {
+      if (node.scrollLeft !== 0 || node.scrollTop !== 0 || offsets.has(elementPath(node)))
+        scrolled(elementPath(node), node.scrollLeft, node.scrollTop);
+    }
+    scrolled("window", scrollX, scrollY);
+  };
+
   const onPointer = (type: PointerPhase) => (e: PointerEvent) => {
     if (isIgnored(e)) return;
     const el = targetElement(e.composedPath()[0] ?? e.target);
+    if (type === "down" || type === "up") catchUpScroll(el);
     const note = el ? options.annotate?.(el) : undefined;
     const target =
       el && options.anchor && (type === "down" || type === "up")
@@ -244,6 +268,8 @@ export function createRecorder(options: RecorderOptions = {}): Recorder {
   };
 
   const onWheel = (e: WheelEvent): void => {
+    // No catchUpScroll here: Chromium has often scrolled by this wheel already when the event
+    // arrives, and that scroll is the wheel's own.
     if (isIgnored(e)) return;
     const k = wheelUnit(e.deltaMode);
     push({ t: now(), type: "wheel", x: e.clientX, y: e.clientY, dx: e.deltaX * k, dy: e.deltaY * k });
@@ -252,11 +278,8 @@ export function createRecorder(options: RecorderOptions = {}): Recorder {
   const onScroll = (e: Event): void => {
     const el = e.target instanceof Element ? e.target : undefined;
     if (el && isIgnored(e)) return;
-    push(
-      el
-        ? { t: now(), type: "scroll", target: elementPath(el), x: el.scrollLeft, y: el.scrollTop }
-        : { t: now(), type: "scroll", target: "window", x: scrollX, y: scrollY },
-    );
+    if (el) scrolled(elementPath(el), el.scrollLeft, el.scrollTop);
+    else scrolled("window", scrollX, scrollY);
   };
 
   const onResize = (): void => {
@@ -280,6 +303,7 @@ export function createRecorder(options: RecorderOptions = {}): Recorder {
   const onKey = (type: "keydown" | "keyup") => (e: KeyboardEvent) => {
     const verdict = classify(e, true);
     if (verdict === "drop") return;
+    if (type === "keydown") catchUpScroll(deepActiveElement());
     if (verdict === "redact") {
       push({ t: now(), type, key: "Unidentified", code: "", keyCode: 0, repeat: false, isComposing: false });
       return;
@@ -385,6 +409,7 @@ export function createRecorder(options: RecorderOptions = {}): Recorder {
       controller?.abort();
       events = [];
       drivingKey = undefined;
+      offsets = new Map([["window", { x: scrollX, y: scrollY }]]);
       t0 = performance.now();
       header = {
         version: RECORDING_VERSION,
