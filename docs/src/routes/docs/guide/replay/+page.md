@@ -43,7 +43,7 @@ How each kind of event is played:
 - Before each press, every scroll target that is at rest and more than 1 px from its last recorded offset is set back to it, so the press lands where it did when it was recorded. The recorder notes each offset that moved just before a press or key, even when the browser has not fired its scroll event yet. A target still moving is left alone: in Chromium 159 and Firefox 159, setting an offset does not stop a smooth scroll the browser is playing, and the two would add up.
 - Resize: the viewport is set to the recorded size.
 - Keys: `keydown` and `keyup` as key presses. A key press produces its own text input, so the `beforeinput` it caused is not played again.
-- Text without a key press (an on-screen keyboard, autocorrect, `insertText`): inserted with `keyboard.insertText`. Edits without text become their key: `deleteContentBackward` is Backspace, `insertParagraph` is Enter, `historyUndo` is Ctrl+Z, and so on.
+- Text without a key press (an on-screen keyboard, autocorrect, `insertText`): inserted with `keyboard.insertText`. Chromium receives it as plain `insertText`; Firefox, whose Playwright build inserts text by committing a composition, receives `compositionstart`, `compositionend` and `insertCompositionText` instead, with the same resulting text. Edits without text become their key: `deleteContentBackward` is Backspace, `insertParagraph` is Enter, `historyUndo` is Ctrl+Z, and so on.
 - IME composition: only the committed text is inserted, at `compositionend`.
 
 ## Timing
