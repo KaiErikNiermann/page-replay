@@ -305,8 +305,9 @@ class Replayer {
     this.skipped[reason] = (this.skipped[reason] ?? 0) + 1;
   }
 
-  private async moveTo(x: number, y: number): Promise<void> {
-    if (x === this.at.x && y === this.at.y) return;
+  /** Moves the mouse to (x, y); a recorded move is sent even when the mouse is there already. */
+  private async moveTo(x: number, y: number, always = false): Promise<void> {
+    if (!always && x === this.at.x && y === this.at.y) return;
     await this.page.mouse.move(x, y);
     this.at.x = x;
     this.at.y = y;
@@ -345,7 +346,7 @@ class Replayer {
       if (!(await this.touch.play(e))) this.count("touch-gesture-in-firefox");
       return;
     }
-    await this.moveTo(e.x, e.y);
+    await this.moveTo(e.x, e.y, e.type === "move");
     if (e.type === "down") {
       this.clickCount = this.clicks.press(recorded);
       await this.page.mouse.down({ button: buttonOf(e.button), clickCount: this.clickCount });
