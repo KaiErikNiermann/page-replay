@@ -39,7 +39,8 @@ How each kind of event is played:
 - Mouse and pen: moves, presses and releases with the recorded button. A press that continues a series (same button, within 500 ms and 4 px of the last) is sent as the second or third click, so double clicks and triple clicks fire.
 - Touch: in Chromium, whole gestures, multi-touch included, through `Input.dispatchTouchEvent`. In Firefox only taps: a touch that stays within 12 px of where it began is replayed as a tap, and a drag is skipped.
 - Wheel: at the recorded position with the recorded pixel deltas. Chromium reports a wheel delta divided by the device pixel ratio, so the replayer multiplies the deltas by it there, which was measured at a ratio of 2.
-- Scroll: set directly, for the window or the element its selector names, unless a wheel or key event came less than `scrollAfterInputMs` (default 600) before it. Such a scroll is the browser's own smooth scroll following that input, which replaying the input already produces.
+- Scroll: set directly, for the window or the element its selector names, unless it is the browser's own smooth scroll after a wheel or a scrolling key (Space, Page Up and Down, the arrows, Home, End), which replaying that input already produces. A scroll counts as one when it came less than `scrollAfterInputMs` (default 600) after that input and went the way the input scrolls; a scroll the other way, or along the other axis, has another cause and is set.
+- Before each press, every scroll target that is at rest and more than 1 px from its last recorded offset is set back to it, so the press lands where it did when it was recorded. The recorder notes each offset that moved just before a press or key, even when the browser has not fired its scroll event yet. A target still moving is left alone: in Chromium 159 and Firefox 159, setting an offset does not stop a smooth scroll the browser is playing, and the two would add up.
 - Resize: the viewport is set to the recorded size.
 - Keys: `keydown` and `keyup` as key presses. A key press produces its own text input, so the `beforeinput` it caused is not played again.
 - Text without a key press (an on-screen keyboard, autocorrect, `insertText`): inserted with `keyboard.insertText`. Edits without text become their key: `deleteContentBackward` is Backspace, `insertParagraph` is Enter, `historyUndo` is Ctrl+Z, and so on.
@@ -59,7 +60,7 @@ Some recorded events have no replayable form. They are counted under `skipped` i
 | -------------------------- | ------------------------------------------------------------------------ |
 | `viewport-not-replayable`  | visual viewport changes: pinch zoom, the on-screen keyboard              |
 | `touch-gesture-in-firefox` | a touch drag in Firefox                                                  |
-| `derived-scroll`           | a scroll that followed a wheel or key event (played by that event)      |
+| `derived-scroll`           | a scroll that followed a wheel or scrolling key (played by that input)  |
 | `key-driven-input`         | text input a replayed key press produces again                           |
 | `composing-input`          | input during an IME composition (its committed text is inserted)         |
 | `unreplayable-key`         | keys the browser reports for input it handled itself (`Process`, `Dead`) |
@@ -102,6 +103,7 @@ When no element or several match, the press goes to its recorded coordinates and
 | `elapsedMs`  | recording ms elapsed when the replay finished                                        |
 | `retargeted` | presses aimed at their anchored element                                              |
 | `fallbacks`  | presses with a target that went to their recorded coordinates, by reason             |
+| `resynced`   | scroll targets set back to their recorded offset before a press                      |
 | `errors`     | the page errors of the recording next to those of the replay; see [Page errors](/docs/guide/page-errors) |
 
 A high `maxLagMs` means the replay could not keep up, and timing-sensitive behaviour may differ from the recording.

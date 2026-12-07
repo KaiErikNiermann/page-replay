@@ -36,7 +36,7 @@ export interface ReplayOptions {
     readonly everyMs: number;
     readonly run: (page: Page, elapsedMs: number) => Promise<void>;
   };
-  /** A scroll this soon after a wheel or key event is left to the browser; default 600. */
+  /** A scroll this soon after a wheel or scrolling key, in its direction, is left to the browser; default 600. */
   readonly scrollAfterInputMs?: number;
   /** Recording time kept after the last event; default 1000. */
   readonly tailMs?: number;
@@ -86,6 +86,8 @@ export interface ReplayResult {
   readonly retargeted: number;
   /** Presses with a target that went to their recorded coordinates instead, by reason. */
   readonly fallbacks: Readonly<Partial<Record<FallbackReason, number>>>;
+  /** Scroll targets at rest set back to their recorded offset before a press, where the replay had drifted. */
+  readonly resynced: number;
   readonly errors: ReplayErrors;
 }
 
@@ -152,7 +154,7 @@ export async function openRecording(
   );
   const page = await context.newPage();
   await page.goto(url.href);
-  await setScroll(page, "window", rec.scroll.x, rec.scroll.y);
+  await syncScroll(page, [{ target: "window", ...rec.scroll }], 0);
   // A deliberate, caller-set pause for the page's own load-time work to settle.
   // eslint-disable-next-line sonarjs/no-fixed-wait-in-tests
   await page.waitForTimeout(options.settleMs ?? DEFAULT_SETTLE_MS);
@@ -160,16 +162,42 @@ export async function openRecording(
 }
 
 /** Sets a scroll position: the window's, or the element a selector path names. */
-async function setScroll(page: Page, target: string, x: number, y: number): Promise<void> {
-  await page.evaluate(
-    (to) => {
-      const el = to.target === "window" ? undefined : document.querySelector(to.target);
-      if (el) el.scrollTo({ left: to.x, top: to.y, behavior: "instant" });
-      else window.scrollTo({ left: to.x, top: to.y, behavior: "instant" });
+interface ScrollTo {
+  readonly target: string;
+  readonly x: number;
+  readonly y: number;
+}
+
+/**
+ * Scrolls each target (`window` or a selector path) to its offset, instantly, where it is more
+ * than `tolerance` px away; a target that is not on the page is left out, and with `atRest` so is
+ * one whose offset changed over one animation frame. Resolves to the targets it moved.
+ */
+async function syncScroll(page: Page, to: readonly ScrollTo[], tolerance: number, atRest = false): Promise<string[]> {
+  return await page.evaluate(
+    async ({ list, slack, still }) => {
+      // Runs in the page: each target's box (undefined for the window) and its offset now.
+      const read = list
+        .map(({ target, x, y }) => ({ target, x, y, el: target === "window" ? null : document.querySelector(target) }))
+        .filter(({ target, el }) => target === "window" || el !== null)
+        .map((t) => ({ ...t, at: t.el ? [t.el.scrollLeft, t.el.scrollTop] : [scrollX, scrollY] }));
+      if (still) await new Promise((resolve) => requestAnimationFrame(resolve));
+      const moved: string[] = [];
+      for (const { target, x, y, el, at } of read) {
+        const [cx, cy] = el ? [el.scrollLeft, el.scrollTop] : [scrollX, scrollY];
+        if (still && (at[0] !== cx || at[1] !== cy)) continue;
+        if (Math.abs(cx - x) <= slack && Math.abs(cy - y) <= slack) continue;
+        (el ?? globalThis).scrollTo({ left: x, top: y, behavior: "instant" });
+        moved.push(target);
+      }
+      return moved;
     },
-    { target, x, y },
+    { list: to, slack: tolerance, still: atRest },
   );
 }
+
+/** How far a replayed scroll offset may be from the recorded one at a press before it is set, px. */
+const RESYNC_TOLERANCE_PX = 1;
 
 interface TouchPoint {
   x: number;
@@ -260,15 +288,17 @@ class Replayer {
   readonly skipped: Counts = {};
   readonly fallbacks: Partial<Record<FallbackReason, number>> = {};
   retargeted = 0;
+  resynced = 0;
 
   constructor(
     private readonly page: Page,
     private readonly touch: TouchPlayer,
     scrollAfterInputMs: number,
+    startScroll: Recording["scroll"],
     private readonly wheelScale: number,
     private readonly anchorBy: AnchorBy | undefined,
   ) {
-    this.planner = createPlanner(scrollAfterInputMs);
+    this.planner = createPlanner(scrollAfterInputMs, startScroll);
   }
 
   private count(reason: keyof Counts): void {
@@ -329,8 +359,22 @@ class Replayer {
     else this.count(action.reason);
   }
 
+  /**
+   * Puts each scroll target at rest back where the recording had it. The recorder notes every
+   * offset that moved before a press, so a scroll the replay ended elsewhere is where it was when
+   * the person pressed. A target still moving is left alone: setting its offset does not stop a
+   * smooth scroll the browser is playing (Chromium 159 and Firefox 159, headless), so the two
+   * would add up.
+   */
+  private async resync(): Promise<void> {
+    const offsets = [...this.planner.offsets()].map(([target, o]) => ({ target, ...o }));
+    const moved = await syncScroll(this.page, offsets, RESYNC_TOLERANCE_PX, true);
+    this.resynced += moved.length;
+  }
+
   async play(e: RecEvent): Promise<void> {
     if (e.type === "cancel") this.shifts.clear(e.pointerId);
+    else if (e.type === "down") await this.resync();
     const decision = this.planner.decide(e);
     if (decision.kind === "skip") {
       this.count(decision.reason);
@@ -350,7 +394,7 @@ class Replayer {
         break;
       }
       case "scroll": {
-        await setScroll(this.page, e.target, e.x, e.y);
+        await syncScroll(this.page, [e], 0);
         break;
       }
       case "resize": {
@@ -450,6 +494,7 @@ export async function replay(
     page,
     new TouchPlayer(page, cdp),
     options.scrollAfterInputMs ?? SCROLL_AFTER_INPUT_MS,
+    rec.scroll,
     isChromium ? rec.viewport.dpr : 1,
     options.anchorBy,
   );
@@ -481,6 +526,7 @@ export async function replay(
     skipped: player.skipped,
     retargeted: player.retargeted,
     fallbacks: player.fallbacks,
+    resynced: player.resynced,
     errors,
   };
 }

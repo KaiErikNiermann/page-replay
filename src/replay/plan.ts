@@ -55,30 +55,84 @@ export function inputAction(inputType: string, data: string | null): InputAction
   return key === undefined ? { kind: "none", reason: "unsupported-input-type" } : { kind: "press", key };
 }
 
+export interface Offset {
+  readonly x: number;
+  readonly y: number;
+}
+
 export interface Planner {
   /** Decides one event; call in recorded order. */
   decide(e: RecEvent): Decision;
+  /** The last recorded scroll offset of each target seen so far (`window` or a selector path). */
+  offsets(): ReadonlyMap<string, Offset>;
 }
 
+/** The sign of a scroll along each axis: -1, 0 or 1. */
+type Direction = Offset;
+
+/** Keys that scroll the page or a scroll container, and which way, as `KeyboardEvent.key`. */
+const SCROLL_KEYS: Readonly<Record<string, Direction>> = {
+  " ": { x: 0, y: 1 },
+  PageDown: { x: 0, y: 1 },
+  PageUp: { x: 0, y: -1 },
+  ArrowDown: { x: 0, y: 1 },
+  ArrowUp: { x: 0, y: -1 },
+  End: { x: 0, y: 1 },
+  Home: { x: 0, y: -1 },
+  ArrowRight: { x: 1, y: 0 },
+  ArrowLeft: { x: -1, y: 0 },
+};
+
+/** Whether a step of sign `step` along an axis goes the way `expected` says. */
+const agrees = (step: number, expected: number): boolean => step === 0 || step === expected;
+
 /**
- * @param scrollAfterInputMs A scroll this soon after a wheel or key event is its smooth-scroll
- * consequence, played by the browser when the wheel or key is, and not set again.
+ * @param scrollAfterInputMs A scroll this soon after a wheel or a scrolling key is its
+ * smooth-scroll consequence, played by the browser when the wheel or key is, and not set again;
+ * but only when it goes the way the wheel or key scrolls. A scroll the other way, or along the
+ * other axis, has another cause (page code, a link to an anchor, the scrollbar) and is set.
+ * @param start The window's scroll offset when the recording started.
  */
-export function createPlanner(scrollAfterInputMs: number): Planner {
+export function createPlanner(scrollAfterInputMs: number, start?: Offset): Planner {
   let lastDriverT = -Infinity;
+  let expected: Direction = { x: 0, y: 0 };
+  let shift = false;
+  /** The last recorded offset of each scrolled target; elements start at 0. */
+  const offsets = new Map<string, Offset>([["window", start ?? { x: 0, y: 0 }]]);
+  const drive = (t: number, direction: Direction): void => {
+    lastDriverT = t;
+    expected = direction;
+  };
+  const isDerived = (e: Extract<RecEvent, { type: "scroll" }>): boolean => {
+    const from = offsets.get(e.target) ?? { x: 0, y: 0 };
+    offsets.set(e.target, { x: e.x, y: e.y });
+    return (
+      e.t - lastDriverT <= scrollAfterInputMs &&
+      agrees(Math.sign(e.x - from.x), expected.x) &&
+      agrees(Math.sign(e.y - from.y), expected.y)
+    );
+  };
+  const onKey = (e: Extract<RecEvent, { type: "keydown" | "keyup" }>): Decision => {
+    if (e.key === "Shift") shift = e.type === "keydown";
+    const direction = e.type === "keydown" ? SCROLL_KEYS[e.key] : undefined;
+    // Shift+Space scrolls up.
+    if (direction) drive(e.t, shift && e.key === " " ? { x: 0, y: -1 } : direction);
+    return UNPLAYABLE_KEYS.has(e.key) ? skip("unreplayable-key") : APPLY;
+  };
   return {
+    offsets: () => offsets,
     decide(e) {
       switch (e.type) {
-        case "wheel":
-        case "keydown": {
-          lastDriverT = e.t;
-          return e.type === "keydown" && UNPLAYABLE_KEYS.has(e.key) ? skip("unreplayable-key") : APPLY;
+        case "wheel": {
+          drive(e.t, { x: Math.sign(e.dx), y: Math.sign(e.dy) });
+          return APPLY;
         }
+        case "keydown":
         case "keyup": {
-          return UNPLAYABLE_KEYS.has(e.key) ? skip("unreplayable-key") : APPLY;
+          return onKey(e);
         }
         case "scroll": {
-          return e.t - lastDriverT <= scrollAfterInputMs ? skip("derived-scroll") : APPLY;
+          return isDerived(e) ? skip("derived-scroll") : APPLY;
         }
         case "viewport": {
           return skip("viewport-not-replayable");

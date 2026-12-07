@@ -69,6 +69,38 @@ describe("planner", () => {
     expect(reason(p.decide({ t: 900, type: "scroll", target: "window", x: 0, y: 400 }))).toBe("apply");
   });
 
+  it("plays a scroll that turns back against the smooth scroll a key started", () => {
+    const p = createPlanner(600, { x: 0, y: 0 });
+    p.decide(key("keydown", 1, " "));
+    for (const [t, y] of [[20, 22], [80, 243], [150, 525]] as const)
+      expect(reason(p.decide({ t, type: "scroll", target: "window", x: 0, y }))).toBe("derived-scroll");
+    // Page code (or scrollIntoView) jumps back to the top while the window is still open.
+    expect(reason(p.decide({ t: 178, type: "scroll", target: "window", x: 0, y: 0 }))).toBe("apply");
+    // Another target keeps its own direction.
+    expect(reason(p.decide({ t: 200, type: "scroll", target: "#box", x: 0, y: 40 }))).toBe("derived-scroll");
+  });
+
+  it("only counts keys that scroll, each in its own direction", () => {
+    const p = createPlanner(600);
+    p.decide(key("keydown", 1, " "));
+    expect(reason(p.decide({ t: 150, type: "scroll", target: "window", x: 0, y: 525 }))).toBe("derived-scroll");
+    // Enter scrolls nothing, so it does not make the jump back look like its smooth scroll.
+    p.decide(key("keydown", 154, "Enter"));
+    expect(reason(p.decide({ t: 220, type: "scroll", target: "window", x: 0, y: 0 }))).toBe("apply");
+    p.decide(key("keydown", 300, "Shift"));
+    p.decide(key("keydown", 301, " "));
+    expect(reason(p.decide({ t: 350, type: "scroll", target: "window", x: 0, y: 0 }))).toBe("derived-scroll");
+    expect(reason(p.decide({ t: 360, type: "scroll", target: "window", x: 40, y: 0 }))).toBe("apply");
+  });
+
+  it("measures the first step from where the recording started", () => {
+    const p = createPlanner(600, { x: 0, y: 500 });
+    p.decide({ t: 0, type: "wheel", x: 0, y: 0, dx: 0, dy: -100 });
+    expect(reason(p.decide({ t: 50, type: "scroll", target: "window", x: 0, y: 450 }))).toBe("derived-scroll");
+    expect(reason(p.decide({ t: 90, type: "scroll", target: "window", x: 0, y: 400 }))).toBe("derived-scroll");
+    expect(reason(p.decide({ t: 120, type: "scroll", target: "window", x: 0, y: 900 }))).toBe("apply");
+  });
+
   it("does not replay the visual viewport", () => {
     const e: RecEvent = { t: 1, type: "viewport", w: 1, h: 1, scale: 1, left: 0, top: 0 };
     expect(reason(createPlanner(600).decide(e))).toBe("viewport-not-replayable");
