@@ -89,28 +89,32 @@ const agrees = (step: number, expected: number): boolean => step === 0 || step =
 /**
  * @param scrollAfterInputMs A scroll this soon after a wheel or a scrolling key is its
  * smooth-scroll consequence, played by the browser when the wheel or key is, and not set again;
- * but only when it goes the way the wheel or key scrolls. A scroll the other way, or along the
- * other axis, has another cause (page code, a link to an anchor, the scrollbar) and is set.
+ * but only when it goes the way one of those inputs scrolls, and on the target it scrolls. A wheel
+ * or key scrolls one target, taken to be the first that moves its way after it. A scroll the other
+ * way, along the other axis or of another target has another cause (page code, a link to an
+ * anchor, the scrollbar, a drag's autoscroll) and is set.
  * @param start The window's scroll offset when the recording started.
  */
 export function createPlanner(scrollAfterInputMs: number, start?: Offset): Planner {
-  let lastDriverT = -Infinity;
-  let expected: Direction = { x: 0, y: 0 };
+  /** Wheels and scrolling keys still within `scrollAfterInputMs`, oldest first. */
+  let drivers: { readonly t: number; readonly direction: Direction; target?: string }[] = [];
   let shift = false;
   /** The last recorded offset of each scrolled target; elements start at 0. */
   const offsets = new Map<string, Offset>([["window", start ?? { x: 0, y: 0 }]]);
   const drive = (t: number, direction: Direction): void => {
-    lastDriverT = t;
-    expected = direction;
+    drivers.push({ t, direction });
   };
+  /** A smooth scroll of any input in the window: inputs pressed together scroll together. */
   const isDerived = (e: Extract<RecEvent, { type: "scroll" }>): boolean => {
     const from = offsets.get(e.target) ?? { x: 0, y: 0 };
     offsets.set(e.target, { x: e.x, y: e.y });
-    return (
-      e.t - lastDriverT <= scrollAfterInputMs &&
-      agrees(Math.sign(e.x - from.x), expected.x) &&
-      agrees(Math.sign(e.y - from.y), expected.y)
+    drivers = drivers.filter((d) => e.t - d.t <= scrollAfterInputMs);
+    const step = { x: Math.sign(e.x - from.x), y: Math.sign(e.y - from.y) };
+    const ours = drivers.filter(
+      (d) => (d.target ?? e.target) === e.target && agrees(step.x, d.direction.x) && agrees(step.y, d.direction.y),
     );
+    for (const d of ours) d.target = e.target;
+    return ours.length > 0;
   };
   const onKey = (e: Extract<RecEvent, { type: "keydown" | "keyup" }>): Decision => {
     if (e.key === "Shift") shift = e.type === "keydown";

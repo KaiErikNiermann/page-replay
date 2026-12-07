@@ -76,8 +76,20 @@ describe("planner", () => {
       expect(reason(p.decide({ t, type: "scroll", target: "window", x: 0, y }))).toBe("derived-scroll");
     // Page code (or scrollIntoView) jumps back to the top while the window is still open.
     expect(reason(p.decide({ t: 178, type: "scroll", target: "window", x: 0, y: 0 }))).toBe("apply");
-    // Another target keeps its own direction.
-    expect(reason(p.decide({ t: 200, type: "scroll", target: "#box", x: 0, y: 40 }))).toBe("derived-scroll");
+    // The key scrolls the window only, so another target's scroll has another cause.
+    expect(reason(p.decide({ t: 200, type: "scroll", target: "#box", x: 0, y: 40 }))).toBe("apply");
+  });
+
+  it("ties a wheel to the first target it scrolls", () => {
+    // Found by the Bombadil explorer: a wheel scrolled the window, and a drag's autoscroll of
+    // #outer in the same window was left to a browser that would not repeat it.
+    const p = createPlanner(600);
+    p.decide({ t: 0, type: "wheel", x: 0, y: 0, dx: 0, dy: 100 });
+    expect(reason(p.decide({ t: 1, type: "scroll", target: "window", x: 0, y: 100 }))).toBe("derived-scroll");
+    expect(reason(p.decide({ t: 100, type: "scroll", target: "#outer", x: 0, y: 30 }))).toBe("apply");
+    // A second wheel may scroll another target.
+    p.decide({ t: 200, type: "wheel", x: 0, y: 0, dx: 0, dy: 100 });
+    expect(reason(p.decide({ t: 201, type: "scroll", target: "#outer", x: 0, y: 130 }))).toBe("derived-scroll");
   });
 
   it("only counts keys that scroll, each in its own direction", () => {
