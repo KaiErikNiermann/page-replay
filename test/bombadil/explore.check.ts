@@ -6,11 +6,13 @@
 // in Firefox is reported only, since another engine may lay text out and scroll differently.
 //
 // Opt-in, minutes long: `just bombadil [TIME]` (BOMBADIL_TIME, default 3m). Output, the trace
-// and a report of every mismatch go to .scratch/bombadil/.
+// and a report of every mismatch go to .scratch/bombadil/, which each run starts afresh; the
+// segments that did not replay to the same state, with their report entries and Bombadil's log,
+// are also kept in .scratch/bombadil-kept/<start time>/, which later runs leave alone.
 
 import { spawn } from "node:child_process";
 import { createWriteStream } from "node:fs";
-import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { chromium, firefox, type Browser } from "playwright";
@@ -23,6 +25,7 @@ import { captureMismatch, type Mismatch, replayMismatches, replayWitness, type W
 const ROOT = path.resolve(import.meta.dirname, "..", "..");
 const OUT = path.join(ROOT, ".scratch", "bombadil");
 const SEGMENTS = path.join(OUT, "segments");
+const KEPT = path.join(ROOT, ".scratch", "bombadil-kept");
 const TIME = process.env["BOMBADIL_TIME"] ?? "3m";
 
 /** Runs Bombadil to its time limit; resolves to its exit code (non-zero on a violated property). */
@@ -77,6 +80,19 @@ const ENGINES = [
   ["firefox", () => firefox.launch({ headless: true, firefoxUserPrefs: { "general.smoothScroll": false } })],
 ] as const satisfies readonly (readonly [string, () => Promise<Browser>])[];
 
+/** Copies the segments that did not replay to the same state, their findings and Bombadil's log, under KEPT. */
+async function keepFailures(findings: readonly Finding[], startedAt: string): Promise<string | undefined> {
+  const failed = findings.filter((f) => f.mismatches.length > 0);
+  if (failed.length === 0) return undefined;
+  const dir = path.join(KEPT, startedAt.replaceAll(":", "-"));
+  await mkdir(dir, { recursive: true });
+  const segments = new Set(failed.map((f) => f.segment));
+  for (const segment of segments) await copyFile(path.join(SEGMENTS, segment), path.join(dir, segment));
+  await copyFile(path.join(OUT, "run.log"), path.join(dir, "run.log"));
+  await writeFile(path.join(dir, "report.json"), JSON.stringify(failed, undefined, 2));
+  return dir;
+}
+
 /** Replays each segment in Chromium and Firefox and lists what each replay found. */
 async function replaySegments(baseUrl: string, files: readonly string[]): Promise<Finding[]> {
   const findings: Finding[] = [];
@@ -103,6 +119,7 @@ async function replaySegments(baseUrl: string, files: readonly string[]): Promis
 it(
   "replays every segment Bombadil recorded to the same state",
   async () => {
+    const startedAt = new Date().toISOString();
     await rm(OUT, { recursive: true, force: true });
     await mkdir(SEGMENTS, { recursive: true });
     const server = await serveFixtures({ segmentsDir: SEGMENTS });
@@ -111,10 +128,12 @@ it(
       const files = (await readdir(SEGMENTS)).filter((f) => f.endsWith(".json")).toSorted((a, b) => a.localeCompare(b));
       const findings = await replaySegments(server.baseUrl, files);
       await writeFile(path.join(OUT, "report.json"), JSON.stringify(findings, undefined, 2));
+      const kept = await keepFailures(findings, startedAt);
       const failed = (engine: string): Finding[] => findings.filter((f) => f.engine === engine && f.mismatches.length > 0);
       console.info(
         `bombadil exit ${String(exit)}; ${String(files.length)} segments; ` +
-          `chromium mismatches ${String(failed("chromium").length)}, firefox ${String(failed("firefox").length)} (report.json)`,
+          `chromium mismatches ${String(failed("chromium").length)}, firefox ${String(failed("firefox").length)} (report.json)` +
+          (kept === undefined ? "" : `; failing segments kept in ${kept}`),
       );
       expect(files.length, "segments saved").toBeGreaterThan(0);
       expect(exit, "Bombadil properties (run.log)").toBe(0);
