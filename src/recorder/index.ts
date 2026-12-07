@@ -19,6 +19,7 @@
 import {
   RECORDING_VERSION,
   type PointerPhase,
+  type PointerRecEvent,
   type RecEvent,
   type Recording,
   type RecordedStorage,
@@ -240,6 +241,11 @@ export function createRecorder(options: RecorderOptions = {}): Recorder {
     scrolled("window", scrollX, scrollY);
   };
 
+  /** The last recorded press of a mouse or pen, the template for a native drag's moves. */
+  let lastPress: PointerRecEvent | undefined;
+  /** The native drag in progress: its press and the last position recorded for it. */
+  let nativeDrag: { press: PointerRecEvent; x: number; y: number } | undefined;
+
   const onPointer = (type: PointerPhase) => (e: PointerEvent) => {
     if (isIgnored(e)) return;
     const el = targetElement(e.composedPath()[0] ?? e.target);
@@ -249,7 +255,7 @@ export function createRecorder(options: RecorderOptions = {}): Recorder {
       el && options.anchor && (type === "down" || type === "up")
         ? pressTarget(el, options.anchor, e.clientX, e.clientY)
         : undefined;
-    push({
+    const event: PointerRecEvent = {
       t: now(),
       type,
       x: e.clientX,
@@ -264,7 +270,46 @@ export function createRecorder(options: RecorderOptions = {}): Recorder {
       height: e.height,
       ...(note !== undefined && { note }),
       ...(target !== undefined && { target }),
-    });
+    };
+    push(event);
+    if (type === "down") lastPress = e.pointerType === "touch" ? undefined : event;
+  };
+
+  /*
+   * A press that turns into a native drag (of selected text, a link, an image) ends its pointer
+   * events with pointercancel: the moves that follow arrive only as dragover and the release only
+   * as dragend (Chromium 159 and Firefox 159). They are recorded as the pointer's moves and its
+   * release, so a replay's mouse moves and release drive the same drag. Firefox reports dragend
+   * at a wrong position, so the release is placed at the last dragover.
+   */
+  const pointerAt = (press: PointerRecEvent, type: "move" | "up", x: number, y: number): PointerRecEvent => ({
+    t: now(),
+    type,
+    x,
+    y,
+    button: type === "move" ? -1 : press.button,
+    buttons: type === "move" ? press.buttons : 0,
+    pointerId: press.pointerId,
+    pointerType: press.pointerType,
+    isPrimary: press.isPrimary,
+    pressure: type === "move" ? press.pressure : 0,
+    width: press.width,
+    height: press.height,
+  });
+  const onDragStart = (e: DragEvent): void => {
+    if (lastPress === undefined || isIgnored(e)) return;
+    nativeDrag = { press: lastPress, x: lastPress.x, y: lastPress.y };
+  };
+  const onDragOver = (e: DragEvent): void => {
+    if (!nativeDrag || (e.clientX === nativeDrag.x && e.clientY === nativeDrag.y)) return;
+    nativeDrag.x = e.clientX;
+    nativeDrag.y = e.clientY;
+    push(pointerAt(nativeDrag.press, "move", e.clientX, e.clientY));
+  };
+  const onDragEnd = (): void => {
+    if (!nativeDrag) return;
+    push(pointerAt(nativeDrag.press, "up", nativeDrag.x, nativeDrag.y));
+    nativeDrag = undefined;
   };
 
   const onWheel = (e: WheelEvent): void => {
@@ -387,6 +432,9 @@ export function createRecorder(options: RecorderOptions = {}): Recorder {
     );
     for (const type of ["move", "down", "up", "cancel"] as const)
       addEventListener(`pointer${type}`, onPointer(type), opts);
+    addEventListener("dragstart", onDragStart, opts);
+    addEventListener("dragover", onDragOver, opts);
+    addEventListener("dragend", onDragEnd, opts);
     addEventListener("wheel", onWheel, opts);
     // Capture reaches scrolls of elements too, which do not bubble.
     addEventListener("scroll", onScroll, opts);
@@ -409,6 +457,8 @@ export function createRecorder(options: RecorderOptions = {}): Recorder {
       controller?.abort();
       events = [];
       drivingKey = undefined;
+      lastPress = undefined;
+      nativeDrag = undefined;
       offsets = new Map([["window", { x: scrollX, y: scrollY }]]);
       t0 = performance.now();
       header = {

@@ -55,6 +55,8 @@
       const logged = [
         "pointerdown", "pointerup", "pointercancel", "click", "dblclick", "contextmenu",
         "keydown", "keyup", "beforeinput", "input", "change", "focusin",
+        // A press that turns into a native drag ends in these instead of pointerup.
+        "dragstart", "drop", "dragend",
       ];
       for (const type of logged) {
         addEventListener(type, (e) => {

@@ -30,11 +30,12 @@ export const witnessOf = (page: Page): Promise<WitnessState> =>
 
 /**
  * The page's own events and the recording's events they must appear as. Text input counts only
- * as an InputEvent: the plain `input` Event of a checkbox is the click's doing, not recorded.
+ * as an InputEvent: the plain `input` Event of a checkbox is the click's doing, not recorded. A
+ * native drag ends in dragend, not pointerup, and is recorded as the pointer's release.
  */
 const CAPTURED: readonly (readonly [readonly string[], RecEventType])[] = [
   [["pointerdown"], "down"],
-  [["pointerup"], "up"],
+  [["pointerup", "dragend"], "up"],
   [["pointercancel"], "cancel"],
   [["keydown"], "keydown"],
   [["keyup"], "keyup"],

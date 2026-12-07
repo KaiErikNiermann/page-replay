@@ -36,7 +36,7 @@ Every event goes through Playwright's input: `page.mouse`, `page.keyboard` and `
 
 How each kind of event is played:
 
-- Mouse and pen: moves, presses and releases with the recorded button. A press that continues a series (same button, within 500 ms and 4 px of the last) is sent as the second or third click, so double clicks and triple clicks fire.
+- Mouse and pen: moves, presses and releases with the recorded button. A cancel with a button still held (Firefox's, when a press becomes a native drag) is played as a move to where it happened. A press that continues a series (same button, within 500 ms and 4 px of the last) is sent as the second or third click, so double clicks and triple clicks fire.
 - Touch: in Chromium, whole gestures, multi-touch included, through `Input.dispatchTouchEvent`. In Firefox only taps: a touch that stays within 12 px of where it began is replayed as a tap, and a drag is skipped.
 - Wheel: at the recorded position with the recorded pixel deltas. Chromium reports a wheel delta divided by the device pixel ratio, so the replayer multiplies the deltas by it there, which was measured at a ratio of 2.
 - Scroll: set directly, for the window or the element its selector names, unless it is the browser's own smooth scroll after a wheel or a scrolling key (Space, Page Up and Down, the arrows, Home, End), which replaying that input already produces. A scroll counts as one when it came less than `scrollAfterInputMs` (default 600) after that input and went the way the input scrolls; a scroll the other way, or along the other axis, has another cause and is set.
@@ -66,7 +66,7 @@ Some recorded events have no replayable form. They are counted under `skipped` i
 | `unreplayable-key`         | keys the browser reports for input it handled itself (`Process`, `Dead`) |
 | `unsupported-input-type`   | edits with no key equivalent, such as pasted content                     |
 | `empty-text`               | text input with no text                                                  |
-| `pointercancel`            | a cancelled pointer                                                      |
+| `pointercancel`            | a cancelled touch, or a cancel with no button held                       |
 | `input-observation`, `composition-observation`, `error-observation` | events recorded as observations only    |
 
 ## Aiming at elements

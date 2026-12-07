@@ -27,6 +27,7 @@ const recording = recorder.stop();
 Every event carries `t`, the milliseconds since `start()`, to 0.1 ms.
 
 - Pointer events (`move`, `down`, `up`, `cancel`) of mouse, pen and touch, with position, button and buttons, `pointerId`, `pointerType`, `isPrimary`, `pressure` and contact size.
+- A mouse or pen press that turns into a native drag (of selected text, a link or an image) ends its pointer events with `cancel`; the browser then reports the pointer only through drag events. The recorder writes each new `dragover` position as a `move` of that pointer with its button held, and `dragend` as its `up` at the last of those positions (Firefox reports `dragend` itself at a wrong position), so a replay's mouse drives the same drag.
 - Wheel events, with the deltas converted to pixels (a line is 16 px, a page the window's height).
 - Scrolling of the window and of any scrolled element, which is named by a CSS selector path.
 - Window resizes and changes of the visual viewport (pinch zoom, the on-screen keyboard).

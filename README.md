@@ -20,6 +20,7 @@ A host page imports the browser parts by relative path or package name and bundl
 ## What is recorded
 
 - Pointer events (move, down, up, cancel) of mouse, pen and touch, with `pointerType`, `pointerId`, `pressure`, `width`, `height`, buttons and an optional host annotation (`annotate`).
+- A press that turns into a native drag (selected text, a link, an image): its moves and its release, from `dragover` and `dragend`, as the pointer's own `move` and `up`.
 - With the `anchor` option, the anchored element each press (`down`, `up`) landed on, as a `target` (see below).
 - With the `errors` or `errorSelector` option, page errors as `error` events (see below).
 - Wheel (as pixels), scroll of the window and of any scrolled element (by selector path), window resize and the visual viewport.

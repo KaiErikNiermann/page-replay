@@ -195,6 +195,20 @@ describe.each([
     server.close();
   });
 
+  it("replays a press that turned into a native drag of selected text", async () => {
+    // Found by seed 42: the drag ended in pointercancel and no release was recorded, so the
+    // replay held the mouse down (Chromium) or never started the drag (Firefox).
+    const run: Run = {
+      actions: [
+        { kind: "press", key: "Control+a" },
+        { kind: "drag", from: [0.1, 0.1], to: [0.1, 0.2], steps: 1 },
+        { kind: "type", text: "a" },
+      ],
+    };
+    await roundTrip(browser, server.baseUrl, run);
+    expect(run.live?.log).toEqual(expect.arrayContaining([expect.stringMatching(/^dragend /), "keydown body a KeyA"]));
+  }, 60_000);
+
   it(
     "captures every input event and replays it to the same state",
     async () => {

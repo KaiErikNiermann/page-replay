@@ -142,7 +142,10 @@ export function createPlanner(scrollAfterInputMs: number, start?: Offset): Plann
           return skip("viewport-not-replayable");
         }
         case "cancel": {
-          return skip("pointercancel");
+          // A mouse or pen cancelled with a button held (a press that became a native drag, in
+          // Firefox) was cancelled where it then was: played as a move there. A touch cancel, or
+          // one with no buttons (Chromium reports a drag's at 0,0), has nothing to play.
+          return e.pointerType === "touch" || e.buttons === 0 ? skip("pointercancel") : APPLY;
         }
         case "beforeinput": {
           if (e.isComposing) return skip("composing-input");

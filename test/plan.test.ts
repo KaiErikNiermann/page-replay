@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { KeyRecEvent, RecEvent } from "../src/format.js";
 import { createPlanner, inputAction } from "../src/replay/plan.js";
+import { pointer } from "./helpers.js";
 
 const key = (type: "keydown" | "keyup", t: number, k: string): KeyRecEvent => ({
   t,
@@ -111,6 +112,15 @@ describe("planner", () => {
     expect(reason(p.decide({ t: 50, type: "scroll", target: "window", x: 0, y: 450 }))).toBe("derived-scroll");
     expect(reason(p.decide({ t: 90, type: "scroll", target: "window", x: 0, y: 400 }))).toBe("derived-scroll");
     expect(reason(p.decide({ t: 120, type: "scroll", target: "window", x: 0, y: 900 }))).toBe("apply");
+  });
+
+  it("plays a mouse cancelled with a button held as a move, and skips other cancels", () => {
+    const p = createPlanner(600);
+    // Firefox: a press that became a native drag, cancelled where the pointer then was.
+    expect(reason(p.decide(pointer("cancel", 1, { button: -1, buttons: 1, y: 362 })))).toBe("apply");
+    // Chromium reports the same cancel at (0, 0) with no buttons.
+    expect(reason(p.decide(pointer("cancel", 2, { x: 0, y: 0, buttons: 0 })))).toBe("pointercancel");
+    expect(reason(p.decide(pointer("cancel", 3, { pointerType: "touch", buttons: 1 })))).toBe("pointercancel");
   });
 
   it("does not replay the visual viewport", () => {
