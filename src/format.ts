@@ -156,6 +156,11 @@ export interface Recording {
   /** Whether the device has a touch screen (`navigator.maxTouchPoints > 0`). */
   readonly hasTouch: boolean;
   readonly scroll: { readonly x: number; readonly y: number };
+  /**
+   * The width of a classic scrollbar in the recording browser, CSS px: 0 where scrollbars overlay
+   * the content (macOS, mobile). Absent in recordings from before it was added.
+   */
+  readonly scrollbar?: number;
   /** The storage entries the recorder was asked to keep, restored before the replay. */
   readonly storage: RecordedStorage;
   readonly durationMs: number;
@@ -283,6 +288,10 @@ export function parseRecording(json: unknown): Recording {
   checkFields("scroll", scroll, { x: "number", y: "number" });
   if (!isRecord(storage) || !isRecord(storage["local"]) || !isRecord(storage["session"]))
     throw new TypeError("recording: storage.local and storage.session are required");
+  const bar = json["scrollbar"];
+  if (bar !== undefined && !(typeof bar === "number" && Number.isFinite(bar) && bar >= 0 && bar < 100)) {
+    throw new TypeError(`recording: "scrollbar" must be a width in CSS px from 0 to 100, got ${JSON.stringify(bar)}`);
+  }
   if (!Array.isArray(events)) throw new TypeError("recording: events must be an array");
   let previousT = 0;
   for (const [i, e] of (events as unknown[]).entries()) previousT = checkEvent(e, i, previousT);

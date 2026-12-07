@@ -25,6 +25,7 @@ import {
   type RecordedStorage,
 } from "../format.js";
 import { watchPageErrors } from "../page-errors.js";
+import { scrollbarWidth } from "../scrollbar.js";
 import { pressTarget, type AnchorFn } from "./anchor.js";
 
 export type { AnchorFn } from "./anchor.js";
@@ -489,6 +490,7 @@ export function createRecorder(options: RecorderOptions = {}): Recorder {
         viewport: { w: innerWidth, h: innerHeight, dpr: globalThis.devicePixelRatio || 1 },
         hasTouch: navigator.maxTouchPoints > 0,
         scroll: { x: scrollX, y: scrollY },
+        scrollbar: scrollbarWidth(),
         storage: snapshot(prefixes),
       };
       controller = new AbortController();

@@ -31,7 +31,7 @@ pnpm exec replay RECORDING.json --url BASE [options]
 
 ## Output
 
-The command prints the [replay result](/docs/guide/replay#the-result) as JSON on stdout, with a `snapshots` list added when snapshots were asked for. Errors the page throws during the replay are also printed to stderr as `page error: <message>` as they happen.
+The command prints the [replay result](/docs/guide/replay#the-result) as JSON on stdout, with a `snapshots` list added when snapshots were asked for. Errors the page throws during the replay are also printed to stderr as `page error: <message>` as they happen. Chromium is launched with scrollbars when the recording had them; when the replay page's scrollbars are not as wide as the recording's (headless Firefox has none), a warning on stderr says so.
 
 The exit status is 0 when the replay ran, and 1 with a message on stderr when it could not: a missing argument, an unknown browser, a file that is not a recording, a bad `--snapshot-at` time.
 

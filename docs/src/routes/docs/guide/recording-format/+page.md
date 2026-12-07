@@ -36,6 +36,7 @@ A recording is one JSON object: a header with the starting state and a list of t
 | `viewport`   | window size `w` × `h` in CSS px and device pixel ratio `dpr`                |
 | `hasTouch`   | whether the device has a touch screen, or touch input arrived               |
 | `scroll`     | the window's scroll at the start                                            |
+| `scrollbar`  | optional: the width of a classic scrollbar in CSS px, 0 where scrollbars overlay the content |
 | `storage`    | the `local` and `session` storage entries the recorder was asked to keep    |
 | `durationMs` | time from start to stop                                                     |
 | `events`     | the events, in time order                                                   |

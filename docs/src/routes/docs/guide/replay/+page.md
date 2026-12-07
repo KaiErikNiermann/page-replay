@@ -12,12 +12,12 @@ description: How a recording is played back through the browser's real input, wh
 Replay happens in Node, in two steps: `openRecording` opens a page in the recording's starting state, and `replay` plays the recording's events into it.
 
 ```ts
-import {openRecording, replay, type Recording} from '@appulsauce/page-replay';
+import {launchOptionsFor, openRecording, replay, type Recording} from '@appulsauce/page-replay';
 import {firefox} from 'playwright';
 
 declare const rec: Recording;
 // ---cut---
-const browser = await firefox.launch();
+const browser = await firefox.launch(launchOptionsFor(rec));
 const {context, page} = await openRecording(browser, rec, {
   baseUrl: 'http://127.0.0.1:5173',
 });
@@ -29,6 +29,8 @@ await browser.close();
 ## The starting state
 
 `openRecording(browser, rec, {baseUrl, settleMs})` creates a browser context with the recording's viewport, device pixel ratio and touch support. Before any page script runs, it writes the recorded `localStorage` and `sessionStorage` entries, once per session, so a reload during the replay does not reset them. It then loads the recording's path and query under `baseUrl`, restores the window's scroll and waits `settleMs` (default 300) for the page's load-time work. It returns the context and the page.
+
+Scrollbars take room from the content, and a press on one lands on the scroller, not on what is under it. The recording keeps the recording browser's scrollbar width (`scrollbar`, 0 where they overlay the content, as on macOS and phones). Playwright's headless browsers have none: Chromium because Playwright passes `--hide-scrollbars`, which `launchOptionsFor(rec)` leaves out when the recording had scrollbars; Firefox through a stylesheet no option undoes, so a recording with scrollbars needs a headed Firefox. `scrollbarMismatch(page, rec)` gives both widths when the replay page's differ from the recording's.
 
 ## Real input only
 

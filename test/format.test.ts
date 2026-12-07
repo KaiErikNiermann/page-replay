@@ -66,6 +66,19 @@ describe("parseRecording", () => {
     );
   });
 
+  it("accepts a press's click count and rejects one that is not a whole number from 1", () => {
+    const rec = recordingOf([pointer("down", 1, { clicks: 2 })]);
+    expect(parseRecording(roundTrip(rec))).toEqual(rec);
+    for (const clicks of [0, 1.5, "2"])
+      expect(() => parseRecording(recordingOf([pointer("down", 1, { clicks: clicks as never })]))).toThrow(/"clicks"/);
+  });
+
+  it("accepts a scrollbar width and rejects one that cannot be a width", () => {
+    for (const scrollbar of [0, 15, 17.5]) expect(parseRecording({ ...recordingOf([]), scrollbar }).scrollbar).toBe(scrollbar);
+    for (const scrollbar of [-1, 100, NaN, "15"])
+      expect(() => parseRecording({ ...recordingOf([]), scrollbar })).toThrow(/"scrollbar" must be a width/);
+  });
+
   it("carries the current version", () => {
     expect(recordingOf([]).version).toBe(RECORDING_VERSION);
   });

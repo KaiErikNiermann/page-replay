@@ -11,10 +11,10 @@ import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { parseArgs } from "node:util";
 
-import { chromium, firefox } from "playwright";
+import { chromium, firefox, type Page } from "playwright";
 
-import { parseRecording } from "./format.js";
-import { openRecording, replay } from "./replay/replayer.js";
+import { parseRecording, type Recording } from "./format.js";
+import { launchOptionsFor, openRecording, replay, scrollbarMismatch } from "./replay/replayer.js";
 import { snapshotsAt } from "./replay/snapshots.js";
 
 const USAGE =
@@ -25,6 +25,17 @@ const recordingIn = (json: unknown): unknown =>
   typeof json === "object" && json !== null && (json as { kind?: unknown }).kind === "page-replay"
     ? (json as { recording?: unknown }).recording
     : json;
+
+/** Says on stderr when the replay page's scrollbars are not as wide as the recording's. */
+async function warnOnScrollbars(page: Page, rec: Recording, run: { browser: string; headed: boolean }): Promise<void> {
+  const bars = await scrollbarMismatch(page, rec);
+  if (!bars) return;
+  const hint = run.browser === "firefox" && !run.headed ? " (headless Firefox has none: try --headed)" : "";
+  process.stderr.write(
+    `warning: the recording had ${String(bars.recorded)} px scrollbars, this browser ${String(bars.replay)} px${hint}; ` +
+      "content is laid out with different room and a press on a scrollbar may land on the content\n",
+  );
+}
 
 /** Prints the usage line or the version when asked; true if it printed one. */
 function printedInfo(flags: { help: boolean; version: boolean }): boolean {
@@ -73,9 +84,11 @@ async function main(): Promise<void> {
   const snaps = times.length > 0 && values.snapshots !== undefined ? snapshotsAt(times, values.snapshots) : null;
   const browser = await (values.browser === "chromium" ? chromium : firefox).launch({
     headless: !values.headed,
+    ...launchOptionsFor(rec),
   });
   try {
     const { page } = await openRecording(browser, rec, { baseUrl: values.url });
+    await warnOnScrollbars(page, rec, { browser: values.browser, headed: values.headed });
     page.on("pageerror", (error) => {
       process.stderr.write(`page error: ${error.message}\n`);
     });

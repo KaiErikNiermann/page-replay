@@ -4,7 +4,7 @@
 // dispatches a synthetic event (`dispatchEvent`): those are `isTrusted: false` and behave
 // differently (default actions, focus, text input, hit testing).
 
-import type { Browser, BrowserContext, CDPSession, Page } from "playwright";
+import type { Browser, BrowserContext, CDPSession, LaunchOptions, Page } from "playwright";
 
 import {
   isErrorEvent,
@@ -16,6 +16,7 @@ import {
   type Recording,
 } from "../format.js";
 import { watchPageErrors } from "../page-errors.js";
+import { scrollbarWidth } from "../scrollbar.js";
 import { createPlanner, inputAction, type SkipReason } from "./plan.js";
 import { createClickCounter } from "./clicks.js";
 import { playSchedule, systemClock, type Clock, type Sampler } from "./schedule.js";
@@ -121,6 +122,29 @@ const buttonOf = (b: number): "left" | "middle" | "right" => {
   if (b === 1) return "middle";
   return "left";
 };
+
+/**
+ * Launch options that give the replay browser the recording's scrollbars where Playwright allows
+ * it. Headless Chromium hides scrollbars (Playwright passes --hide-scrollbars), so for a recording
+ * made with classic scrollbars the flag is left out; content boxes then have the same room and a
+ * press on a scrollbar lands on it. Headless Firefox hides them with a stylesheet no option
+ * undoes (Juggler's); `scrollbarMismatch` reports that, and a headed Firefox has them.
+ */
+export const launchOptionsFor = (rec: Recording): LaunchOptions =>
+  (rec.scrollbar ?? 0) > 0 ? { ignoreDefaultArgs: ["--hide-scrollbars"] } : {};
+
+/**
+ * The recording's scrollbar width and the replay page's, when they differ; undefined when they
+ * match or the recording is from before the width was recorded.
+ */
+export async function scrollbarMismatch(
+  page: Page,
+  rec: Recording,
+): Promise<{ readonly recorded: number; readonly replay: number } | undefined> {
+  if (rec.scrollbar === undefined) return undefined;
+  const replay = await page.evaluate(scrollbarWidth);
+  return replay === rec.scrollbar ? undefined : { recorded: rec.scrollbar, replay };
+}
 
 /**
  * A page in the recording's starting state: its viewport, device pixel ratio and touch support,
