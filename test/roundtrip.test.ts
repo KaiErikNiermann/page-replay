@@ -213,6 +213,17 @@ describe.each([
     expect(run.live?.log).toEqual(expect.arrayContaining([expect.stringMatching(/^dragend /), "keydown body a KeyA"]));
   }, 60_000);
 
+  it("replays a second drag of the selection from where the first began", async () => {
+    // Found by the Bombadil explorer: two presses at one point within the double-click time, each
+    // sent as a first click, both drag the selection. Counted as a double click, the second
+    // selected a word instead and the replay never started the drag.
+    const drag = { kind: "drag", from: [0.1, 0.1], to: [0.1, 0.2], steps: 1 } as const;
+    const run: Run = { actions: [{ kind: "press", key: "Control+a" }, drag, drag] };
+    await roundTrip(browser, server.baseUrl, run);
+    expect(pressClicks(run)).toEqual([1, 1]);
+    expect(run.live?.log.filter((l) => l.startsWith("dragstart"))).toHaveLength(2);
+  }, 60_000);
+
   it("replays two quick single clicks as the browser counted them", async () => {
     // Found by the Bombadil explorer: input that says each press is a first click gets no
     // dblclick, however close the presses; the replay counted them by time and distance instead.
