@@ -1,7 +1,7 @@
 // Shared by the browser tests: a loopback server for the fixture pages and the recorder bundle,
 // starting and stopping the recorder in a page, and waiting for a page's state to settle.
 
-import { readFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import path from "node:path";
@@ -21,6 +21,15 @@ export interface FixtureServer {
   close(): void;
 }
 
+export interface ServeOptions {
+  /**
+   * Also serve /explore.html (the witness page with test/fixture/explore.js, which records
+   * segments for the Bombadil explorer) and save each segment POSTed to /segment here, as
+   * 0001.json, 0002.json, ...
+   */
+  readonly segmentsDir?: string;
+}
+
 /** The recorder as an IIFE bundle that defines `PageReplayRecorder`, as a host page loads it. */
 export async function recorderBundle(): Promise<string> {
   const bundle = await build({
@@ -35,14 +44,36 @@ export async function recorderBundle(): Promise<string> {
 }
 
 /** Serves `/recorder.js` (`recorderBundle`) and the pages in test/fixture. */
-export async function serveFixtures(): Promise<FixtureServer> {
+export async function serveFixtures(options: ServeOptions = {}): Promise<FixtureServer> {
+  const fixture = (name: string): Promise<Buffer> => readFile(path.join(ROOT, "test", "fixture", name));
   const files = new Map<string, { type: string; body: string | Buffer }>([
     ["/recorder.js", { type: "text/javascript", body: await recorderBundle() }],
   ]);
-  for (const name of PAGES)
-    files.set(`/${name}`, { type: "text/html", body: await readFile(path.join(ROOT, "test", "fixture", name)) });
+  for (const name of PAGES) files.set(`/${name}`, { type: "text/html", body: await fixture(name) });
+  const { segmentsDir } = options;
+  if (segmentsDir !== undefined) {
+    const witness = (await fixture("witness.html")).toString("utf8");
+    files.set("/explore.html", {
+      type: "text/html",
+      body: witness.replace("</body>", '<script src="/explore.js"></script>\n  </body>'),
+    });
+    files.set("/explore.js", { type: "text/javascript", body: await fixture("explore.js") });
+  }
+  let segments = 0;
   const server = http.createServer((req, res) => {
-    const file = files.get(new URL(req.url ?? "/", "http://x").pathname);
+    const pathname = new URL(req.url ?? "/", "http://x").pathname;
+    if (segmentsDir !== undefined && pathname === "/segment" && req.method === "POST") {
+      segments += 1;
+      const file = path.join(segmentsDir, `${String(segments).padStart(4, "0")}.json`);
+      void saveBody(req, file)
+        .then(() => res.end())
+        .catch(() => {
+          res.statusCode = 500;
+          res.end();
+        });
+      return;
+    }
+    const file = files.get(pathname);
     if (file) {
       res.setHeader("content-type", file.type);
       res.end(file.body);
@@ -56,6 +87,12 @@ export async function serveFixtures(): Promise<FixtureServer> {
     baseUrl: `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`,
     close: () => server.close(),
   };
+}
+
+async function saveBody(req: http.IncomingMessage, file: string): Promise<void> {
+  const chunks: Buffer[] = [];
+  for await (const chunk of req) chunks.push(chunk as Buffer);
+  await writeFile(file, Buffer.concat(chunks));
 }
 
 /** The recorder options a test can pass into a page. */

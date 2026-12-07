@@ -12,6 +12,9 @@ importers:
         specifier: ^1.65.2
         version: 1.65.2
     devDependencies:
+      '@antithesishq/bombadil':
+        specifier: 0.8.1
+        version: 0.8.1
       '@eslint/js':
         specifier: ^10.0.1
         version: 10.0.1(eslint@10.16.0(jiti@2.7.0))
@@ -198,6 +201,10 @@ importers:
         version: 8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)
 
 packages:
+
+  '@antithesishq/bombadil@0.8.1':
+    resolution: {integrity: sha512-Te7Xa2VfQiZI93yY7trWh76xOzUQZRjOGRGxY38c2lHax0Z0blaf+PQO/0yAEUApv9rGSG0SJKv7rtRxsUVXQg==}
+    hasBin: true
 
   '@appulsauce/twoslash-hub@file:docs/vendor/appulsauce-twoslash-hub-0.1.0.tgz':
     resolution: {integrity: sha512-d6uJmMzEIwK0VRPpHEJmm7rGWubrhLBiESnuH7RK+Z7IWf1B/L4iKbN/LPxDv8cAWP0NygmTW3FVDE7WQMG4wQ==, tarball: file:docs/vendor/appulsauce-twoslash-hub-0.1.0.tgz}
@@ -2919,6 +2926,8 @@ packages:
     resolution: {integrity: sha512-bXE4cR/kVZhKZX/RjPEflHaKVhUVl85noU3v6b8apfQEc1x4A+zBxjZ4lN8LqGd6WZ3dl98pY4o717VFmoPp+A==}
 
 snapshots:
+
+  '@antithesishq/bombadil@0.8.1': {}
 
   '@appulsauce/twoslash-hub@file:docs/vendor/appulsauce-twoslash-hub-0.1.0.tgz(shiki@4.6.0)(svelte@5.60.2(@typescript-eslint/types@8.74.0))(typescript@6.0.3)':
     dependencies:

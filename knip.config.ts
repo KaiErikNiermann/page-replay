@@ -15,7 +15,16 @@ const cssImports = (text: string): string =>
 const config: KnipConfig = {
   workspaces: {
     ".": {
-      entry: ["src/index.ts", "src/format.ts", "src/recorder/index.ts", "src/perf-hud/index.ts", "src/cli.ts"],
+      entry: [
+        "src/index.ts",
+        "src/format.ts",
+        "src/recorder/index.ts",
+        "src/perf-hud/index.ts",
+        "src/cli.ts",
+        // The Bombadil explorer: run by vitest.bombadil.config.ts, and its spec loaded by the bombadil binary.
+        "test/bombadil/explore.check.ts",
+        "test/bombadil/spec.ts",
+      ],
       project: ["src/**/*.ts", "test/**/*.ts"],
       // Run as a binary through pnpm exec, never imported.
       ignoreDependencies: ["jscpd"],

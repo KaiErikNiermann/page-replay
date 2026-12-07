@@ -60,6 +60,7 @@
     "playwright": "^1.65.2"
   },
   "devDependencies": {
+    "@antithesishq/bombadil": "0.8.1",
     "@eslint/js": "^10.0.1",
     "@types/node": "^26.6.11",
     "esbuild": "^0.28.2",

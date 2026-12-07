@@ -52,6 +52,10 @@ test-watch:
 roundtrip runs="25" seed=`date +%s` engine="":
     ROUNDTRIP_RUNS="{{ runs }}" ROUNDTRIP_SEED="{{ seed }}" pnpm exec vitest run test/roundtrip.test.ts -t "{{ engine }}"
 
+# Let Bombadil explore the witness page for TIME, then replay what it recorded (.scratch/bombadil/)
+bombadil time="3m":
+    BOMBADIL_TIME="{{ time }}" pnpm exec vitest run -c vitest.bombadil.config.ts
+
 # --- Replay ---
 
 # Play a recording into a page: just replay REC.json --url http://127.0.0.1:5173 [--browser firefox]
