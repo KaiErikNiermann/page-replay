@@ -230,9 +230,10 @@ export function createRecorder(options: RecorderOptions = {}): Recorder {
   };
   /**
    * Records the scroll offsets of the window and of `el`'s ancestors where they moved since
-   * their last scroll event. Browsers fire scroll events at the next frame, so a press or key can
-   * arrive between a scroll and its event; without this the recording would place it at the old
-   * offset. The replayer sets these offsets again before it plays the input.
+   * their last scroll event. Browsers fire scroll events at the next frame, so a press, a key or
+   * the end of the recording can arrive between a scroll and its event; without this the
+   * recording would place it at the old offset. The replayer sets these offsets again before it
+   * plays the input, and once more at the end.
    */
   const catchUpScroll = (el: Element | null): void => {
     for (let node = el?.parentElement; node && node !== document.documentElement; node = node.parentElement) {
@@ -498,10 +499,13 @@ export function createRecorder(options: RecorderOptions = {}): Recorder {
       watchErrorsUntil(controller.signal);
     },
     stop() {
-      controller?.abort();
       const h = header;
-      header = undefined;
       if (!h) throw new Error("recorder: stop without start");
+      // A scroll whose event has not fired yet ends the recording where it went: the replayer
+      // puts the page back at the recorded offsets once it has played every event.
+      catchUpScroll(deepActiveElement());
+      controller?.abort();
+      header = undefined;
       // Some engines report no touch points even when touch input arrives (Firefox under test).
       const hasTouch = h.hasTouch || events.some((e) => "pointerType" in e && e.pointerType === "touch");
       return { ...h, hasTouch, durationMs: now(), events };

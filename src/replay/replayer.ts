@@ -87,7 +87,10 @@ export interface ReplayResult {
   readonly retargeted: number;
   /** Presses with a target that went to their recorded coordinates instead, by reason. */
   readonly fallbacks: Readonly<Partial<Record<FallbackReason, number>>>;
-  /** Scroll targets at rest set back to their recorded offset before a press, where the replay had drifted. */
+  /**
+   * Scroll targets at rest set back to their recorded offset before a press or key, or at the end,
+   * where the replay had drifted.
+   */
   readonly resynced: number;
   readonly errors: ReplayErrors;
 }
@@ -393,12 +396,13 @@ class Replayer {
 
   /**
    * Puts each scroll target at rest back where the recording had it. The recorder notes every
-   * offset that moved before a press, so a scroll the replay ended elsewhere is where it was when
-   * the person pressed. A target still moving is left alone: setting its offset does not stop a
-   * smooth scroll the browser is playing (Chromium 159 and Firefox 159, headless), so the two
-   * would add up.
+   * offset that moved before a press, a key or the end of the recording, so a scroll the replay
+   * ended elsewhere (another engine scrolls by other steps, and lays the page out to another
+   * height) is where it was when the person acted. A target still moving is left alone: setting
+   * its offset does not stop a smooth scroll the browser is playing (Chromium 159 and Firefox
+   * 159, headless), so the two would add up.
    */
-  private async resync(): Promise<void> {
+  async resync(): Promise<void> {
     const offsets = [...this.planner.offsets()].map(([target, o]) => ({ target, ...o }));
     const moved = await syncScroll(this.page, offsets, RESYNC_TOLERANCE_PX, true);
     this.resynced += moved.length;
@@ -406,7 +410,7 @@ class Replayer {
 
   async play(e: RecEvent): Promise<void> {
     if (e.type === "cancel") this.shifts.clear(e.pointerId);
-    else if (e.type === "down") await this.resync();
+    else if (e.type === "down" || e.type === "keydown") await this.resync();
     const decision = this.planner.decide(e);
     if (decision.kind === "skip") {
       this.count(decision.reason);
@@ -560,6 +564,7 @@ export async function replay(
     ...(sampler && { sampler }),
     ...(options.tailMs !== undefined && { tailMs: options.tailMs }),
   });
+  await player.resync();
   await cdp?.detach();
   const skippedTotal = Object.values(player.skipped).reduce((a, b) => a + b, 0);
   const errors = await collectErrors(page, rec, options.errorSelector !== undefined, watchStart, options.speed ?? 1);

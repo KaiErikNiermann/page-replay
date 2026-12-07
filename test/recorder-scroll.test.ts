@@ -1,10 +1,10 @@
-// A press that arrives before the scroll event of a scroll made just before it is recorded at the
-// new offset: browsers fire scroll events at the next frame.
+// A press, or the end of the recording, that arrives before the scroll event of a scroll made just
+// before it is recorded at the new offset: browsers fire scroll events at the next frame.
 
 import { chromium, firefox, type Browser, type BrowserType, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import type { RecEvent, Recording } from "../src/format.js";
+import { parseRecording, type RecEvent, type Recording } from "../src/format.js";
 import { recorderBundle, startRecorder, stopRecorder } from "./harness.js";
 
 const PAGE = `<!doctype html><meta charset="utf-8">
@@ -63,6 +63,19 @@ describe.each([
   it("records a scroll of the press target's container before the press", async () => {
     const page = await fresh();
     expect(sequence(await scrollThenPress(page, "box"))).toEqual(["scroll #box 40", "down", "up"]);
+    await page.close();
+  });
+
+  it("records a window scroll that the recording stopped before its event", async () => {
+    const page = await fresh();
+    await startRecorder(page);
+    const rec = parseRecording(
+      await page.evaluate(() => {
+        window.scrollTo({ top: 300, behavior: "instant" });
+        return (Reflect.get(globalThis, "recorder") as { stop(): unknown }).stop();
+      }),
+    );
+    expect(sequence(rec)).toEqual(["scroll window 300"]);
     await page.close();
   });
 });
