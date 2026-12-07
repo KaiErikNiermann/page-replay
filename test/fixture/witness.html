@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>page-replay witness fixture</title>
+    <!--
+      A page whose state is a function of the input it gets, for the round-trip test: every
+      discrete input event lands in a log, and witnessState() reads the log and the state.
+      Pointer moves and wheel events are left out of the log, since a replay may split or merge
+      them; their effects (scroll offsets, drags) are in the state.
+    -->
+    <style>
+      body { margin: 0; font: 16px sans-serif; }
+      #controls { display: flex; gap: 8px; padding: 8px; align-items: center; }
+      #area { inline-size: 240px; block-size: 60px; font: 16px monospace; }
+      #editor { border: 1px solid #888; min-block-size: 60px; margin: 8px; padding: 4px; }
+      #outer { block-size: 160px; overflow: auto; border: 1px solid #888; margin: 8px; }
+      #inner { block-size: 100px; overflow: auto; border: 1px solid #888; margin: 8px; }
+      #inner > div { block-size: 900px; }
+      #outer-tail { block-size: 1200px; }
+      #pad { inline-size: 300px; block-size: 150px; border: 1px solid #888; margin: 8px; touch-action: none; }
+      #spacer { block-size: 2000px; }
+    </style>
+  </head>
+  <body>
+    <div id="controls">
+      <button id="btn" type="button">count</button>
+      <input id="check" type="checkbox" />
+      <textarea id="area"></textarea>
+    </div>
+    <div id="editor" contenteditable="true"></div>
+    <div id="outer">
+      <div id="inner"><div>inner</div></div>
+      <div id="outer-tail">outer</div>
+    </div>
+    <div id="pad"></div>
+    <div id="spacer"></div>
+    <script src="/recorder.js"></script>
+    <script>
+      const log = [];
+      let untrusted = 0;
+      let count = 0;
+      const drags = [];
+      let drag = null;
+      const idOf = (target) => (target instanceof Element ? target.id || target.localName : "window");
+      const detailOf = (e) => {
+        if (e instanceof PointerEvent) return `${e.pointerType} ${e.button}`;
+        if (e instanceof KeyboardEvent) return `${e.key} ${e.code}`;
+        if (e instanceof InputEvent) return `${e.inputType} ${JSON.stringify(e.data)}`;
+        if (e instanceof MouseEvent) return String(e.button);
+        // A checkbox's input event is a plain Event the click caused; the recorder skips it.
+        return e.type === "input" || e.type === "beforeinput" ? "(Event)" : "";
+      };
+      const logged = [
+        "pointerdown", "pointerup", "pointercancel", "click", "dblclick", "contextmenu",
+        "keydown", "keyup", "beforeinput", "input", "change", "focusin",
+      ];
+      for (const type of logged) {
+        addEventListener(type, (e) => {
+          if (!e.isTrusted) untrusted += 1;
+          log.push(`${type} ${idOf(e.target)} ${detailOf(e)}`.trimEnd());
+        }, true);
+      }
+      document.getElementById("btn").addEventListener("click", () => { count += 1; });
+      const pad = document.getElementById("pad");
+      const at = (e) => [Math.round(e.offsetX), Math.round(e.offsetY)];
+      pad.addEventListener("pointerdown", (e) => {
+        pad.setPointerCapture(e.pointerId);
+        drag = { from: at(e), moves: 0 };
+      });
+      pad.addEventListener("pointermove", () => { if (drag) drag.moves += 1; });
+      for (const type of ["pointerup", "pointercancel"]) {
+        pad.addEventListener(type, (e) => {
+          if (!drag) return;
+          // The number of moves is left out: a replay may merge moves the browser split.
+          drags.push({ from: drag.from, to: at(e), end: type, moved: drag.moves > 0 });
+          drag = null;
+        });
+      }
+      const area = document.getElementById("area");
+      window.witnessState = () => ({
+        log: [...log],
+        untrusted,
+        count,
+        checked: document.getElementById("check").checked,
+        area: area.value,
+        areaSelection: [area.selectionStart, area.selectionEnd],
+        editor: document.getElementById("editor").innerText,
+        outerTop: document.getElementById("outer").scrollTop,
+        innerTop: document.getElementById("inner").scrollTop,
+        windowY: scrollY,
+        viewport: [innerWidth, innerHeight],
+        focus: idOf(document.activeElement),
+        drags: [...drags],
+      });
+    </script>
+  </body>
+</html>

@@ -1,17 +1,15 @@
 // Record a session on the fixture page with Playwright's real input while the recorder runs in
 // the page, replay the recording into a fresh page, and compare the end states.
 
-import { mkdir, readFile, writeFile } from "node:fs/promises";
-import http from "node:http";
-import type { AddressInfo } from "node:net";
+import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 
-import { build } from "esbuild";
 import { chromium, firefox, type Browser, type BrowserType, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { isErrorEvent, isPointerEvent, parseRecording, type Recording } from "../src/format.js";
+import { isErrorEvent, isPointerEvent, type Recording } from "../src/format.js";
 import { openRecording, replay } from "../src/replay/replayer.js";
+import { type FixtureServer, serveFixtures, settled, startRecorder, stopRecorder } from "./harness.js";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const OUT = path.join(ROOT, ".scratch", "e2e");
@@ -29,51 +27,13 @@ interface FixtureState {
   readonly trusted: { readonly yes: number; readonly no: number };
 }
 
-let server: http.Server;
+let server: FixtureServer;
 let baseUrl = "";
-
-async function serve(): Promise<void> {
-  const bundle = await build({
-    entryPoints: [path.join(ROOT, "src", "recorder", "index.ts")],
-    bundle: true,
-    format: "iife",
-    target: "es2020",
-    globalName: "PageReplayRecorder",
-    write: false,
-  });
-  const recorderJs = bundle.outputFiles[0]?.text ?? "";
-  const html = await readFile(path.join(ROOT, "test", "fixture", "index.html"));
-  server = http.createServer((req, res) => {
-    const url = new URL(req.url ?? "/", "http://x");
-    if (url.pathname === "/recorder.js") {
-      res.setHeader("content-type", "text/javascript");
-      res.end(recorderJs);
-    } else if (url.pathname === "/index.html") {
-      res.setHeader("content-type", "text/html");
-      res.end(html);
-    } else {
-      res.statusCode = 404;
-      res.end();
-    }
-  });
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  baseUrl = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`;
-}
 
 const stateOf = (page: Page): Promise<FixtureState> =>
   page.evaluate(() => (Reflect.get(globalThis, "fixtureState") as () => FixtureState)());
 
-/** The state once it stops changing (smooth scrolling settles on its own). */
-async function settledState(page: Page): Promise<FixtureState> {
-  let previous = JSON.stringify(await stateOf(page));
-  for (let i = 0; i < 40; i++) {
-    await page.waitForTimeout(150);
-    const now = JSON.stringify(await stateOf(page));
-    if (now === previous) return JSON.parse(now) as FixtureState;
-    previous = now;
-  }
-  throw new Error("the page never settled");
-}
+const settledState = (page: Page): Promise<FixtureState> => settled(page, () => stateOf(page));
 
 /** A session driven only through Playwright's real input: it is what a person would do. */
 async function drive(page: Page): Promise<void> {
@@ -111,24 +71,16 @@ async function record(
   await page.evaluate(() => {
     localStorage.setItem("app:theme", "dark");
     localStorage.setItem("other:key", "not recorded");
-    const recorder = (
-      globalThis as unknown as {
-        PageReplayRecorder: { createRecorder(o: object): { start(): void } };
-      }
-    ).PageReplayRecorder.createRecorder({
-      storagePrefixes: ["app:"],
-      anchor: (el: Element) => el.closest<HTMLElement>("[data-src]")?.dataset["src"] ?? null,
-      errors: true,
-      errorSelector: ".toast",
-    });
-    Reflect.set(globalThis, "recorder", recorder);
-    recorder.start();
+  });
+  await startRecorder(page, {
+    storagePrefixes: ["app:"],
+    anchorAttribute: "data-src",
+    errors: true,
+    errorSelector: ".toast",
   });
   await driver(page);
   const expected = await settledState(page);
-  const recording = parseRecording(
-    await page.evaluate(() => (Reflect.get(globalThis, "recorder") as { stop(): unknown }).stop()),
-  );
+  const recording = await stopRecorder(page);
   const consoleAfterStop = await page.evaluate(() => String(console.error));
   await context.close();
   return { recording, expected, consoleAfterStop };
@@ -163,7 +115,10 @@ async function replayAt(
   }
 }
 
-beforeAll(serve);
+beforeAll(async () => {
+  server = await serveFixtures();
+  baseUrl = server.baseUrl;
+});
 afterAll(() => {
   server.close();
 });

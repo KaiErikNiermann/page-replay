@@ -1,14 +1,11 @@
 // Nothing typed into a password field is recorded, however the field is reached.
 
-import path from "node:path";
-
-import { build } from "esbuild";
 import { chromium, type Browser, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { Recording } from "../src/format.js";
+import { recorderBundle } from "./harness.js";
 
-const ROOT = path.resolve(import.meta.dirname, "..");
 let browser: Browser;
 let recorderJs = "";
 
@@ -55,15 +52,7 @@ const textual = (rec: Recording): string =>
   JSON.stringify(rec.events.filter((e) => e.type !== "move" && e.type !== "scroll"));
 
 beforeAll(async () => {
-  const bundle = await build({
-    entryPoints: [path.join(ROOT, "src", "recorder", "index.ts")],
-    bundle: true,
-    format: "iife",
-    target: "es2020",
-    globalName: "PageReplayRecorder",
-    write: false,
-  });
-  recorderJs = bundle.outputFiles[0]?.text ?? "";
+  recorderJs = await recorderBundle();
   browser = await chromium.launch({ headless: true });
 });
 afterAll(async () => {
