@@ -22,6 +22,8 @@ export interface WitnessState {
   readonly viewport: readonly [number, number];
   readonly focus: string;
   readonly drags: readonly unknown[];
+  /** The selection when each press began: its type, anchor and focus (element:offset) and text. */
+  readonly pressSelections: readonly string[];
 }
 
 /** The witness page's state once it stops changing. */

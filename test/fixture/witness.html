@@ -64,6 +64,16 @@
           log.push(`${type} ${idOf(e.target)} ${detailOf(e)}`.trimEnd());
         }, true);
       }
+      // The page's selection when each press began: whether a press drags the selection or
+      // starts a new one depends on it, and a replay can only get it from earlier input.
+      const pressSelections = [];
+      const where = (node, offset) => `${idOf(node instanceof Element ? node : node?.parentElement)}:${offset}`;
+      addEventListener("pointerdown", () => {
+        const s = getSelection();
+        pressSelections.push(s === null || s.rangeCount === 0
+          ? "none"
+          : `${s.type} ${where(s.anchorNode, s.anchorOffset)} ${where(s.focusNode, s.focusOffset)} ${JSON.stringify(s.toString())}`);
+      }, true);
       document.getElementById("btn").addEventListener("click", () => { count += 1; });
       const pad = document.getElementById("pad");
       const at = (e) => [Math.round(e.offsetX), Math.round(e.offsetY)];
@@ -95,6 +105,7 @@
         viewport: [innerWidth, innerHeight],
         focus: idOf(document.activeElement),
         drags: [...drags],
+        pressSelections: [...pressSelections],
       });
     </script>
   </body>
