@@ -220,8 +220,13 @@ async function syncScroll(page: Page, to: readonly ScrollTo[], tolerance: number
   );
 }
 
-/** How far a replayed scroll offset may be from the recorded one at a press before it is set, px. */
-const RESYNC_TOLERANCE_PX = 1;
+/**
+ * How far a replayed scroll offset may be from the recorded one before it is set, px: none. An
+ * instant scroll played while a smooth scroll was still running ends a fraction of a pixel off
+ * (Firefox 159 went on one more frame, to 0.15-0.9 px past it), and a later wheel or key scrolls on
+ * from there, so the replay ended at 100.4 where the recording had 100.
+ */
+const RESYNC_TOLERANCE_PX = 0;
 
 interface TouchPoint {
   x: number;
