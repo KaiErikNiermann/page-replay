@@ -48,6 +48,10 @@ test *args:
 test-watch:
     pnpm test:watch
 
+# Search for record/replay mismatches with more generated sessions: just roundtrip 40 7 [chromium|firefox]
+roundtrip runs="25" seed=`date +%s` engine="":
+    ROUNDTRIP_RUNS="{{ runs }}" ROUNDTRIP_SEED="{{ seed }}" pnpm exec vitest run test/roundtrip.test.ts -t "{{ engine }}"
+
 # --- Replay ---
 
 # Play a recording into a page: just replay REC.json --url http://127.0.0.1:5173 [--browser firefox]
