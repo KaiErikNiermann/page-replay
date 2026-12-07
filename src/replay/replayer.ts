@@ -392,6 +392,19 @@ class Replayer {
       case "wheel": {
         await this.moveTo(e.x, e.y);
         await this.page.mouse.wheel(e.dx * this.wheelScale, e.dy * this.wheelScale);
+        // Playwright returns before the wheel's scroll lands, so a key played soon after ran
+        // against the unscrolled page (a recorded ArrowUp 15 ms after a wheel scrolled nothing).
+        // The page handles the wheel at its next frame; the frame after that has the scroll.
+        await this.page.evaluate(
+          () =>
+            new Promise<void>((resolve) => {
+              requestAnimationFrame(() => {
+                requestAnimationFrame(() => {
+                  resolve();
+                });
+              });
+            }),
+        );
         break;
       }
       case "scroll": {
