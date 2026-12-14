@@ -14,5 +14,5 @@ package-mode = false
 
 [dependency-groups]
 dev = [
-    "semgrep (>=1.188.0,<2.0.0)"
+    "semgrep (>=1.189.0,<2.0.0)"
 ]
