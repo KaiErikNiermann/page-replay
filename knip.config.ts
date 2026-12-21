@@ -30,7 +30,8 @@ const config: KnipConfig = {
       ignoreDependencies: ["jscpd"],
     },
     docs: {
-      entry: ["src/routes/**/*.{svelte,ts,md}", "highlight.ts"],
+      // markdown.ts is named as a string in vite.config.ts (mdsvex `components`), not imported.
+      entry: ["src/routes/**/*.{svelte,ts,md}", "highlight.ts", "src/lib/markdown.ts"],
       project: ["src/**/*.{ts,svelte,css,md}", "*.ts"],
       // The docs' semgrep runs from a Poetry venv (docs/.lint).
       ignoreBinaries: ["poetry"],

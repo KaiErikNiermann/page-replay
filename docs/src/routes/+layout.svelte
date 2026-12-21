@@ -10,6 +10,7 @@
   import SearchPalette from '#lib/components/SearchPalette.svelte';
   import Toc from '#lib/components/Toc.svelte';
   import CodeCopy from '#lib/components/CodeCopy.svelte';
+  import MermaidDiagrams from '#lib/components/MermaidDiagrams.svelte';
   import TwoslashPopups from '#lib/components/TwoslashPopups.svelte';
   import {pageAt} from '#lib/nav.ts';
   import {sitePalette} from '#lib/search/control.ts';
@@ -74,3 +75,4 @@
 <SearchPalette bind:this={palette} />
 <TwoslashPopups />
 <CodeCopy />
+<MermaidDiagrams />

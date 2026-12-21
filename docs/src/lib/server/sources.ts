@@ -14,6 +14,12 @@ const SOURCES = import.meta.glob<string>('/src/routes/**/+page.md', {
 export const sourceFile = (path: string): string =>
   `/src/routes${path === '/' ? '' : path}/+page.md`;
 
-/** A route's Markdown source, or undefined when the page is a Svelte file. */
+const FRONTMATTER = /^---\n[\s\S]*?\n---\n/;
+
+/**
+ * A route's Markdown, without its frontmatter, or undefined when the page is
+ * a Svelte file. Left in, a Markdown lexer reads the frontmatter as a
+ * heading.
+ */
 export const sourceFor = (path: string): string | undefined =>
-  SOURCES[sourceFile(path)];
+  SOURCES[sourceFile(path)]?.replace(FRONTMATTER, '');

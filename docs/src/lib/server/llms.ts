@@ -26,7 +26,6 @@ const SITE = site.url;
 const siteUrl = (route: string): string =>
   new URL(route.replace(/^\//, ''), SITE).href;
 
-const FRONTMATTER = /^---\n[\s\S]*?\n---\n/;
 const SITE_LINK = /\]\((\/[^)\s]*)\)/g;
 const SAME_PAGE_LINK = /\]\((#[^)\s]*)\)/g;
 const DEMO_TAG = /^<[A-Z]\w*Demo\b[^>]*\/>$/;
@@ -85,7 +84,7 @@ function pageText(page: NavPage): string {
   const source = sourceFor(page.path);
   if (source === undefined) throw new Error(`no Markdown for ${page.path}`);
   const text = new Lexer()
-    .lex(source.replace(FRONTMATTER, ''))
+    .lex(source)
     .map((token) => tokenText(token, file, page))
     .join('')
     .replaceAll(/\n{3,}/g, '\n\n')

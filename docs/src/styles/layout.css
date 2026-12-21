@@ -21,6 +21,12 @@
     max-inline-size: var(--measure);
   }
 
+  /* A block that is not prose but lines up with it: its right edge is the
+     text's, so a heading's trailing link sits above the end of the text. */
+  .measure {
+    max-inline-size: var(--measure);
+  }
+
   .prose h1 {
     font-size: var(--text-2xl);
     line-height: var(--text-2xl--line-height);
@@ -110,6 +116,35 @@
     font-size: var(--text-sm);
     line-height: var(--text-sm--line-height);
     tab-size: 2;
+  }
+
+  /* A Mermaid diagram: its source as code until it is drawn, then the
+     drawing, centred, scrolling sideways when wider than the column. Auto
+     margins centre it; a centred flex item would overflow to the left,
+     where it cannot be scrolled to. */
+  .mermaid-diagram {
+    overflow: auto;
+    padding-block: var(--space-4);
+    padding-inline: var(--space-4);
+    border: var(--hairline);
+    border-radius: var(--radius-md);
+    background: var(--color-raised);
+  }
+
+  .mermaid-diagram > svg {
+    display: block;
+    margin-inline: auto;
+  }
+
+  .mermaid-diagram:not([data-state='drawn']) {
+    background: var(--color-code-bg);
+  }
+
+  .mermaid-source {
+    font-family: var(--font-mono);
+    font-size: var(--text-sm);
+    line-height: var(--text-sm--line-height);
+    white-space: pre;
   }
 
   /* A highlighted block with its copy button in the corner. */
