@@ -16,12 +16,11 @@
         {section.title}
       </h2>
       <ul class="flex flex-col">
-        {#each section.pages as item (item.path)}
-          {@const href = routeHref(item.path)}
+        {#each section.pages.map( (entry) => ({...entry, href: routeHref(entry.path)}) ) as item (item.path)}
           <li>
             <a
-              {href}
-              aria-current={current === href ? 'page' : undefined}
+              href={item.href}
+              aria-current={current === item.href ? 'page' : undefined}
               class="block rounded-sm px-2 py-1 font-ui text-sm text-ink no-underline hover:bg-raised aria-[current=page]:bg-accent-soft aria-[current=page]:font-medium aria-[current=page]:text-accent"
             >
               {item.title}

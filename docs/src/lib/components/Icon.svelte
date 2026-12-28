@@ -50,6 +50,9 @@
   }
 
   let {name, size = 16}: Props = $props();
+
+  // The lucide component, or nothing for a brand mark.
+  const Glyph = $derived(isBrand(name) ? undefined : ICONS[name]);
 </script>
 
 {#if isBrand(name)}
@@ -62,7 +65,6 @@
   >
     <path d={BRANDS[name]} />
   </svg>
-{:else}
-  {@const Glyph = ICONS[name]}
+{:else if Glyph}
   <Glyph {size} aria-hidden="true" strokeWidth={1.75} />
 {/if}
